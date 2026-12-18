@@ -34,7 +34,7 @@ header p{margin:4px 0 0;color:var(--mut)}
 <style>
 main{max-width:1000px;margin:auto;padding:0 16px 32px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
-.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center}
+.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;max-height:75vh;margin:auto;display:grid;place-items:center}
 #view{width:100%;height:100%;object-fit:contain;display:block;touch-action:manipulation}
 #empty{position:absolute;inset:0;display:grid;place-items:center;color:#9fb0d3;text-align:center;padding:16px;pointer-events:none}
 #tstat{margin:8px 0 0;font-weight:600}
@@ -162,8 +162,15 @@ document.querySelectorAll('[data-ball]').forEach(b=>b.addEventListener('click',(
 function paintSwatch(){$('swatch').style.background=`rgb(${S.target})`}
 
 // ---------- video sources ----------
+// Front camera is shown like a mirror (the way selfie cameras normally look).
+// Tracking uses the same mirrored picture, so "left" always means left on your screen.
+function drawVideo(ctx,w,h){
+  if(live&&facing==='user'){ctx.save();ctx.translate(w,0);ctx.scale(-1,1);ctx.drawImage(video,0,0,w,h);ctx.restore()}
+  else ctx.drawImage(video,0,0,w,h);
+}
 function sizeTo(){
   const ar=video.videoWidth/video.videoHeight||16/9;
+  document.querySelector('.stage').style.aspectRatio=String(ar); // match the camera's shape so nothing looks squashed
   PH=Math.round(PW/ar);N=PW*PH;proc.width=PW;proc.height=PH;
   view.width=Math.min(960,video.videoWidth||960);view.height=Math.round(view.width/ar);
   $('empty').style.display='none';loaded=true;resetTracking();
@@ -365,7 +372,7 @@ function checkBounce(){
 // ---------- drawing ----------
 function draw(hit,t,cands){
   const W=view.width,H=view.height,sx=W/PW,sy=H/PH;
-  vx.drawImage(video,0,0,W,H);
+  drawVideo(vx,W,H);
   if(S.table){
     vx.strokeStyle='rgba(90,170,255,.9)';vx.lineWidth=3;
     const y0=S.top*H,y1=Math.max(S.bot*H,y0+2);
@@ -399,7 +406,7 @@ function draw(hit,t,cands){
 // ---------- per-frame work ----------
 function processFrame(t){
   if(t<lastT-0.05)resetTracking(); // video looped
-  px.drawImage(video,0,0,PW,PH);
+  drawVideo(px,PW,PH);
   lastImg=px.getImageData(0,0,PW,PH);
   if(tableSearch&&!S.manual&&t-tableAt>1){   // look for the table every second until found
     tableAt=t;
@@ -508,7 +515,7 @@ function tick(){
   if(loaded&&video.readyState>=2){
     const t=live?performance.now()/1000:video.currentTime;
     if(!hasVFC&&!video.paused&&t!==lastT)processFrame(t);
-    else if(video.paused){px.drawImage(video,0,0,PW,PH);lastImg=px.getImageData(0,0,PW,PH);draw(null,t,[])}
+    else if(video.paused){drawVideo(px,PW,PH);lastImg=px.getImageData(0,0,PW,PH);draw(null,t,[])}
   }
   const now=performance.now();
   if(now-fpsT>1000){$('sFps').textContent=frames;frames=0;fpsT=now}
