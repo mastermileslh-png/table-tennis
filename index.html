@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ping pong ball tracker</title>
-<meta name="claude:search" content="A table tennis ball tracker that works from the phone's live camera or a video you load. Tap the ball to pick its colour, then watch it get followed with a trail, with every bounce marked as a dot and counted for the left or right side of the net. A table tennis scoreboard turns bounces into points to 11 with serve changes, undo and test buttons. Dark table-blue look with an orange ball accent, like a sports replay overlay.">
+<meta name="claude:search" content="A table tennis scorer that uses the phone's live camera, or a loaded video, to find the table automatically, follow the ball and mark every bounce. A scoreboard turns bounces into points to 11 with serve changes, spoken scores, undo and test buttons. Dark table-blue look with an orange ball accent, like a sports replay overlay.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -14,8 +14,9 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:"Barlow Condensed",sans-serif;line-height:1.05;margin:0}
 button,label.btn{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--acc);color:#1a0b00;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
-button.sec{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
-button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.sec,label.btn.sec{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+button.on{outline:3px solid var(--acc);outline-offset:-3px}
+button:focus-visible,label.btn:focus-within,input:focus-visible,summary:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -26,8 +27,8 @@ header h1{font-size:36px}
 header p{margin:4px 0 0;color:var(--mut)}
 </style>
 <header>
-<h1>Ball tracker test</h1>
-<p>Start the camera, hold the ball up still and tap it on screen, then tap “Start scoring”.</p>
+<h1>Table tennis scorer</h1>
+<p>Prop your phone side-on to the table, start the camera, then tap “Start scoring”.</p>
 </header>
 
 <style>
@@ -36,11 +37,24 @@ main{max-width:1000px;margin:auto;padding:0 16px 32px}
 .stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center}
 #view{width:100%;height:100%;object-fit:contain;display:block;touch-action:manipulation}
 #empty{position:absolute;inset:0;display:grid;place-items:center;color:#9fb0d3;text-align:center;padding:16px;pointer-events:none}
+#tstat{margin:8px 0 0;font-weight:600}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:12px 0 0}
+.pl{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+.pl h2{font-size:20px;color:var(--mut)}
+.pl .sc{font:700 72px/1 "Barlow Condensed",sans-serif;margin:4px 0}
+.pl.L .sc{color:#22b864}.pl.R .sc{color:#2f8fea}
+.pl .srv{font-size:14px;font-weight:600;color:var(--acc);min-height:21px}
+.pl.win{outline:3px solid var(--acc)}
+#why{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-weight:600}
+#log{margin:6px 0 0;padding-left:20px;color:var(--mut);font-size:14px}
+.sim span,.lbl{align-self:center;color:var(--mut);font-size:14px}
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
 .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
-.stat b{display:block;font:700 30px "Barlow Condensed",sans-serif}
+.stat b{display:block;font:700 26px "Barlow Condensed",sans-serif}
 .stat span{color:var(--mut);font-size:14px}
-.ctl{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 12px;margin-top:8px}
+summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+.ctl{display:grid;gap:10px;padding-bottom:12px}
 .ctl label{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3em;align-items:center;gap:8px;font-size:15px}
 .ctl input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .chk{display:flex!important;gap:8px}
@@ -49,37 +63,31 @@ main{max-width:1000px;margin:auto;padding:0 16px 32px}
 .tips{margin-top:16px;color:var(--mut);font-size:15px}
 .tips h2{font-size:24px;color:var(--ink);margin-bottom:6px}
 .tips li{margin-bottom:4px}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <main>
 <div class="bar">
 <button id="cam">Start camera</button>
-<label class="btn" style="background:var(--panel);color:var(--ink);border:1px solid var(--line)">Load video<input id="file" type="file" accept="video/*" hidden></label>
+<label class="btn sec">Load video<input id="file" type="file" accept="video/*" hidden></label>
 <button id="play" class="sec" disabled>Play</button>
-<button id="reset" class="sec">Reset counts</button>
+</div>
+<div class="bar">
+<span class="lbl">Ball:</span>
+<button class="sec on" data-ball="white">White</button>
+<button class="sec" data-ball="orange">Orange</button>
+<button class="sec" data-ball="tap">Tap to pick <span id="swatch"></span></button>
 </div>
 <div class="stage">
 <canvas id="view" width="960" height="540"></canvas>
-<div id="empty">Prop your phone up side-on to the table and tap “Start camera”. Or load a recorded video to test.</div>
+<div id="empty">Prop your phone up side-on to the table, level with the net, and tap “Start camera”. Or load a recorded video.</div>
 </div>
-<style>
-.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:12px 0 0}
-.pl{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
-.pl h2{font-size:20px;color:var(--mut)}
-.pl .sc{font:700 72px/1 "Barlow Condensed",sans-serif;margin:4px 0}
-.pl.L .sc{color:#22b864}.pl.R .sc{color:#2f8fea}
-.pl .srv{font-size:14px;font-weight:600;color:var(--acc);min-height:21px}
-.pl .row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
-.pl.win{outline:3px solid var(--acc)}
-#why{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-weight:600}
-#log{margin:6px 0 0;padding-left:20px;color:var(--mut);font-size:14px}
-.sim{margin-top:8px}
-.sim span{align-self:center;color:var(--mut);font-size:14px}
-</style>
+<div id="tstat">Table: not looked for yet.</div>
+
 <div class="board">
-<div class="pl L" id="pL"><h2>Left player</h2><div class="sc" id="gL">0</div><div class="srv" id="vL"></div><div class="row"><button class="sec" data-pt="L">+1</button></div></div>
-<div class="pl R" id="pR"><h2>Right player</h2><div class="sc" id="gR">0</div><div class="srv" id="vR"></div><div class="row"><button class="sec" data-pt="R">+1</button></div></div>
+<div class="pl L" id="pL"><h2>Left player</h2><div class="sc" id="gL">0</div><div class="srv" id="vL"></div><button class="sec" data-pt="L">+1</button></div>
+<div class="pl R" id="pR"><h2>Right player</h2><div class="sc" id="gR">0</div><div class="srv" id="vR"></div><button class="sec" data-pt="R">+1</button></div>
 </div>
-<div id="why">Waiting for the first serve.</div>
+<div id="why">Waiting.</div>
 <ol id="log" reversed></ol>
 <div class="bar">
 <button id="arm">Start scoring</button>
@@ -87,35 +95,39 @@ main{max-width:1000px;margin:auto;padding:0 16px 32px}
 <button class="sec" id="newg">New game</button>
 <button class="sec" id="swap">Swap first server</button>
 </div>
-<div class="bar sim">
-<span>Test without video:</span>
+
+<div class="stats">
+<div class="stat"><b id="sTrk">–</b><span>Ball tracking</span></div>
+<div class="stat"><b id="sB">0 / 0</b><span>Bounces L / R</span></div>
+<div class="stat"><b id="sFps">0</b><span>Frames/sec</span></div>
+<div class="stat"><b id="sCand">0</b><span>Ball candidates</span></div>
+</div>
+
+<details>
+<summary>Manual adjust and testing</summary>
+<div class="ctl">
+<div class="bar" style="margin:0"><button class="sec" id="findT">Find table again</button></div>
+<label>Net position<input id="net" type="range" min="10" max="90" value="50"><output id="netO">50%</output></label>
+<label>Table height<input id="tab" type="range" min="5" max="95" value="60"><output id="tabO">60%</output></label>
+<label>Tap colour match<input id="tol" type="range" min="20" max="160" value="70"><output id="tolO">70</output></label>
+<label>Playback speed<input id="spd" type="range" min="0.1" max="1" step="0.05" value="1"><output id="spdO">1×</output></label>
+<label class="chk"><input id="say" type="checkbox" checked>Say the score out loud after each point</label>
+<div class="bar sim" style="margin:0">
+<span>Test scoring:</span>
 <button class="sec" data-sim="L">Bounce left</button>
 <button class="sec" data-sim="R">Bounce right</button>
 <button class="sec" data-sim="lost">Ball lost</button>
 </div>
-<div class="stats">
-<div class="stat"><b id="sL">0</b><span>Left bounces</span></div>
-<div class="stat"><b id="sR">0</b><span>Right bounces</span></div>
-<div class="stat"><b id="sSeen">–</b><span>Ball seen</span></div>
-<div class="stat"><b id="sFps">0</b><span>Frames/sec</span></div>
 </div>
-<div class="ctl">
-<div>Ball colour <span id="swatch"></span> <span style="color:var(--mut)">— hold the ball still in view and tap it</span></div>
-<label>Colour match<input id="tol" type="range" min="20" max="160" value="70"><output id="tolO">70</output></label>
-<label>Net position<input id="net" type="range" min="10" max="90" value="50"><output id="netO">50%</output></label>
-<label>Table line<input id="tab" type="range" min="0" max="100" value="0"><output id="tabO">off</output></label>
-<label>Playback speed<input id="spd" type="range" min="0.1" max="1" step="0.05" value="1"><output id="spdO">1×</output></label>
-<label class="chk"><input id="mot" type="checkbox" checked>Only track moving things (ignores white lines and walls)</label>
-<label class="chk"><input id="say" type="checkbox" checked>Say the score out loud after each point</label>
-</div>
+</details>
+
 <div class="tips">
 <h2>Getting a good result</h2>
 <ul>
-<li>Film side-on with the phone still (lean it on something), so both halves of the table are in shot.</li>
-<li>Use your camera's slow-motion mode. Normal video is too blurry for a ball this fast.</li>
-<li>Pause on a frame where the ball is clear, tap it, then play.</li>
-<li>Drag “Net position” onto the net, and “Table line” onto the table surface so only real table bounces count.</li>
-<li>If it grabs the wrong things, lower “Colour match”. If it loses the ball, raise it.</li>
+<li>Side-on, level with the net, with the whole table in shot and the phone held completely still.</li>
+<li>Bright, even light. Avoid a window or white wall right behind the table.</li>
+<li>When the table is found it gets a blue outline. If it isn't found, open “Manual adjust”.</li>
+<li>An orange ring means the ball is locked on. A dashed ring means it's guessing where the ball went.</li>
 </ul>
 </div>
 </main>
@@ -127,27 +139,35 @@ const video=document.createElement('video');
 video.muted=true;video.playsInline=true;video.loop=true;
 const view=$('view'),vx=view.getContext('2d');
 const proc=document.createElement('canvas'),px=proc.getContext('2d',{willReadFrequently:true});
-const PW=320;let PH=180;
-let target=[255,122,26],prevGray=null,lastImg=null,picked=false;
-let track=[],bounces=[],counts={L:0,R:0},lastBounceT=-1;
-let frames=0,fpsT=performance.now(),loaded=false;
+const PW=320;let PH=180,N=PW*PH;
 
-const set={tol:70,net:.5,tab:0,mot:true};
-function bindRange(id,out,fn){const e=$(id);const u=()=>{$(out).textContent=fn(+e.value)};e.addEventListener('input',u);u()}
-bindRange('tol','tolO',v=>(set.tol=v,v));
-bindRange('net','netO',v=>(set.net=v/100,v+'%'));
-bindRange('tab','tabO',v=>(set.tab=v/100,v?v+'%':'off'));
+// ---------- settings ----------
+const S={ball:'white',target:[255,255,255],picked:false,tol:70,net:.5,top:.6,bot:.6,x0:0,x1:1,table:false,manual:false};
+let lastImg=null,loaded=false,live=false,stream=null,wake=null;
+let frames=0,fpsT=performance.now(),lastT=-1;
+
+function bindRange(id,out,fn){const e=$(id);const u=user=>{$(out).textContent=fn(+e.value,user)};e.addEventListener('input',()=>u(true));u(false)}
+bindRange('tol','tolO',v=>(S.tol=v,v));
 bindRange('spd','spdO',v=>(video.playbackRate=v,v+'×'));
-$('mot').addEventListener('change',e=>set.mot=e.target.checked);
-function paintSwatch(){$('swatch').style.background=`rgb(${target})`}
-paintSwatch();
+bindRange('net','netO',(v,user)=>{if(user){S.net=v/100;S.manual=true;manualMsg()}return v+'%'});
+bindRange('tab','tabO',(v,user)=>{if(user){S.top=S.bot=v/100;S.x0=0;S.x1=1;S.manual=true;manualMsg()}return v+'%'});
+function manualMsg(){S.table=true;$('tstat').textContent='Table: set by hand.'}
 
-let live=false,stream=null,wake=null;
+document.querySelectorAll('[data-ball]').forEach(b=>b.addEventListener('click',()=>{
+  S.ball=b.dataset.ball;
+  document.querySelectorAll('[data-ball]').forEach(x=>x.classList.toggle('on',x===b));
+  if(S.ball==='tap'&&!S.picked){game.why='Hold the ball still in view and tap it on the video.';renderScore()}
+}));
+function paintSwatch(){$('swatch').style.background=`rgb(${S.target})`}
+
+// ---------- video sources ----------
 function sizeTo(){
   const ar=video.videoWidth/video.videoHeight||16/9;
-  PH=Math.round(PW/ar);proc.width=PW;proc.height=PH;
+  PH=Math.round(PW/ar);N=PW*PH;proc.width=PW;proc.height=PH;
   view.width=Math.min(960,video.videoWidth||960);view.height=Math.round(view.width/ar);
-  $('empty').style.display='none';loaded=true;resetAll();
+  $('empty').style.display='none';loaded=true;resetTracking();
+  tableSearch=true;tableAt=0;if(!S.manual)S.table=false;
+  $('tstat').textContent='Table: looking…';
 }
 function stopCam(){
   if(stream)stream.getTracks().forEach(t=>t.stop());
@@ -160,121 +180,237 @@ $('cam').addEventListener('click',async()=>{
     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
   }catch(err){
     $('empty').style.display='grid';
-    $('empty').textContent='The camera is blocked here. Open this page from its own web address (like GitHub Pages) in Chrome and allow camera access.';
+    $('empty').textContent='The camera is blocked here. Open this page from its own web address (your GitHub Pages link) in Chrome and allow camera access.';
     return;
   }
   video.removeAttribute('src');video.srcObject=stream;live=true;
   $('cam').textContent='Stop camera';$('play').disabled=true;$('play').textContent='Play';
   video.onloadedmetadata=()=>{sizeTo();video.play().catch(()=>{})};
-  try{wake=await navigator.wakeLock.request('screen')}catch(e){} // keep the screen on
+  try{wake=await navigator.wakeLock.request('screen')}catch(e){}
 });
 document.addEventListener('visibilitychange',async()=>{
   if(live&&document.visibilityState==='visible'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
 });
 $('file').addEventListener('change',e=>{
   const f=e.target.files[0];if(!f)return;
-  stopCam();video.srcObject=null;
-  video.src=URL.createObjectURL(f);
-  video.onloadedmetadata=()=>{
-    sizeTo();$('play').disabled=false;video.currentTime=0;
-    video.playbackRate=+$('spd').value;
-  };
+  stopCam();video.srcObject=null;video.src=URL.createObjectURL(f);
+  video.onloadedmetadata=()=>{sizeTo();$('play').disabled=false;video.currentTime=0;video.playbackRate=+$('spd').value};
 });
 $('play').addEventListener('click',()=>{
   if(video.paused){video.play().catch(()=>{});$('play').textContent='Pause'}
   else{video.pause();$('play').textContent='Play'}
 });
-$('reset').addEventListener('click',resetAll);
-function resetAll(){track=[];bounces=[];counts={L:0,R:0};prevGray=null;lastBounceT=-1;updateStats(false)}
 
 view.addEventListener('click',e=>{
   if(!lastImg)return;
-  const r=view.getBoundingClientRect();
-  // account for object-fit: contain letterboxing
-  const s=Math.min(r.width/view.width,r.height/view.height);
+  const r=view.getBoundingClientRect(),s=Math.min(r.width/view.width,r.height/view.height);
   const ox=(r.width-view.width*s)/2,oy=(r.height-view.height*s)/2;
   const cx=(e.clientX-r.left-ox)/s/view.width,cy=(e.clientY-r.top-oy)/s/view.height;
   if(cx<0||cx>1||cy<0||cy>1)return;
-  const x=Math.round(cx*PW),y=Math.round(cy*PH),d=lastImg.data;
-  let s3=[0,0,0],n=0;
-  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
-    const xx=x+i,yy=y+j;if(xx<0||yy<0||xx>=PW||yy>=PH)continue;
-    const k=(yy*PW+xx)*4;s3[0]+=d[k];s3[1]+=d[k+1];s3[2]+=d[k+2];n++;
-  }
-  target=s3.map(v=>Math.round(v/n));paintSwatch();picked=true;
+  const x=Math.round(cx*PW),y=Math.round(cy*PH),d=lastImg.data;let s3=[0,0,0],n=0;
+  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const xx=x+i,yy=y+j;if(xx<0||yy<0||xx>=PW||yy>=PH)continue;const k=(yy*PW+xx)*4;s3[0]+=d[k];s3[1]+=d[k+1];s3[2]+=d[k+2];n++}
+  S.target=s3.map(v=>Math.round(v/n));S.picked=true;paintSwatch();
+  document.querySelectorAll('[data-ball]').forEach(x=>x.classList.toggle('on',x.dataset.ball==='tap'));S.ball='tap';
+  game.why='Ball colour set.';renderScore();
 });
 
-function findBall(img,t){
-  const d=img.data,N=PW*PH,mask=new Uint8Array(N),gray=new Uint8Array(N);
-  const tol2=set.tol*set.tol,[tr,tg,tb]=target;
-  let changed=0;
-  for(let p=0,k=0;p<N;p++,k+=4){
-    const r=d[k],g=d[k+1],b=d[k+2];
-    gray[p]=(r*3+g*6+b)/10;
-    const moved=prevGray&&Math.abs(gray[p]-prevGray[p])>16;
-    if(moved)changed++;
-    const dr=r-tr,dg=g-tg,db=b-tb;
-    if(dr*dr+dg*dg+db*db<tol2){
-      if(!set.mot||!prevGray||moved)mask[p]=1;
-    }
-  }
-  const hadPrev=!!prevGray;
-  prevGray=gray;
-  // Camera shaking or adjusting brightness: lots of the picture changed at once, so don't trust this frame
-  if(set.mot&&hadPrev&&changed>N*0.06)return null;
-  // connected blobs
-  const blobs=[],stack=[];
+// ---------- automatic table finding ----------
+// The table top is a big, wide, flat patch of blue or green. Find the widest one and read off its edges.
+let tableSearch=false,tableAt=0;
+function components(mask,minSize){
+  const out=[],stack=[];
   for(let p=0;p<N;p++){
     if(mask[p]!==1)continue;
-    let sx=0,sy=0,c=0,x0=PW,x1=0,y0=PH,y1=0;mask[p]=2;stack.push(p);
+    let c=0,x0=PW,x1=0,y0=PH,y1=0;const pts=[];mask[p]=2;stack.push(p);
     while(stack.length){
-      const q=stack.pop(),x=q%PW,y=(q/PW)|0;sx+=x;sy+=y;c++;
+      const q=stack.pop(),x=q%PW,y=(q/PW)|0;c++;pts.push(q);
       if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
       if(x>0&&mask[q-1]===1){mask[q-1]=2;stack.push(q-1)}
       if(x<PW-1&&mask[q+1]===1){mask[q+1]=2;stack.push(q+1)}
       if(y>0&&mask[q-PW]===1){mask[q-PW]=2;stack.push(q-PW)}
       if(y<PH-1&&mask[q+PW]===1){mask[q+PW]=2;stack.push(q+PW)}
     }
-    // Ball-shaped only: small, roughly round (allowing some motion blur), mostly filled in
-    const w=x1-x0+1,h=y1-y0+1;
-    if(c>=2&&c<=150&&w<=20&&h<=20&&Math.max(w,h)/Math.min(w,h)<=3&&c/(w*h)>=0.3)
-      blobs.push({x:sx/c,y:sy/c,n:c});
+    if(c>=minSize)out.push({c,x0,x1,y0,y1,pts});
   }
-  if(!blobs.length)return null;
-  const last=track[track.length-1];
-  if(last&&t-last.t<0.25){
-    let best=null,bd=1e9;
-    for(const b of blobs){const dd=Math.hypot(b.x-last.x,b.y-last.y);if(dd<bd){bd=dd;best=b}}
-    if(bd<90)return best;
+  return out;
+}
+function findTable(img){
+  const d=img.data;let best=null;
+  for(const kind of['blue','green']){
+    const mask=new Uint8Array(N);
+    for(let p=0,k=0;p<N;p++,k+=4){
+      const r=d[k],g=d[k+1],b=d[k+2];
+      if(kind==='blue'?(b>55&&b>r+20&&b>=g-5):(g>45&&g>r+12&&g>b+5&&r+g+b<520))mask[p]=1;
+    }
+    for(const c of components(mask,N*0.01)){
+      const w=c.x1-c.x0+1,h=c.y1-c.y0+1;
+      if(w<PW*0.35||w/h<1.6)continue;            // a table is wide and flat, walls aren't
+      const score=c.c*(w/PW);
+      if(!best||score>best.score)best={...c,score};
+    }
   }
-  return blobs.reduce((a,b)=>b.n>a.n?b:a);
+  if(!best)return false;
+  // Rows that are mostly table give the surface height; columns give the two ends
+  const rows=new Uint32Array(PH),cols=new Uint32Array(PW);
+  for(const q of best.pts)rows[(q/PW)|0]++;
+  const rmax=Math.max(...rows);let top=-1,bot=-1;
+  for(let y=0;y<PH;y++)if(rows[y]>rmax*0.35){if(top<0)top=y;bot=y}
+  for(const q of best.pts){const y=(q/PW)|0;if(y>=top&&y<=bot)cols[q%PW]++}
+  const cmax=Math.max(...cols);let x0=-1,x1=-1;
+  for(let x=0;x<PW;x++)if(cols[x]>cmax*0.2){if(x0<0)x0=x;x1=x}
+  if(top<0||x0<0)return false;
+  S.top=top/PH;S.bot=bot/PH;S.x0=x0/PW;S.x1=x1/PW;S.net=(x0+x1)/2/PW;S.table=true;S.manual=false;
+  $('net').value=Math.round(S.net*100);$('netO').textContent=$('net').value+'%';
+  $('tab').value=Math.round(S.top*100);$('tabO').textContent=$('tab').value+'%';
+  return true;
+}
+$('findT').addEventListener('click',()=>{S.manual=false;S.table=false;tableSearch=true;tableAt=0;$('tstat').textContent='Table: looking…'});
+
+// ---------- ball finding ----------
+let bg=null,prevGray=null;
+function isBall(r,g,b){
+  if(S.ball==='white'){const mx=Math.max(r,g,b),mn=Math.min(r,g,b);return mx>140&&mn>105&&mx-mn<70}
+  if(S.ball==='orange')return r>140&&r-b>70&&r>=g&&g>45;
+  const dr=r-S.target[0],dg=g-S.target[1],db=b-S.target[2];return dr*dr+dg*dg+db*db<S.tol*S.tol;
+}
+function findCandidates(img){
+  const d=img.data,gray=new Uint8Array(N),mask=new Uint8Array(N);
+  let changed=0;
+  for(let p=0,k=0;p<N;p++,k+=4)gray[p]=(d[k]*3+d[k+1]*6+d[k+2])/10;
+  if(!bg){bg=Float32Array.from(gray);prevGray=gray;return null}
+  for(let p=0;p<N;p++)if(Math.abs(gray[p]-prevGray[p])>16)changed++;
+  if(changed>N*0.08){ // phone moved or the camera changed its brightness: relearn the background
+    for(let p=0;p<N;p++)bg[p]+=(gray[p]-bg[p])*0.5;
+    prevGray=gray;return null;
+  }
+  for(let p=0,k=0;p<N;p++,k+=4){
+    // different from the learned background AND moving right now AND ball-coloured
+    if(Math.abs(gray[p]-bg[p])>18&&Math.abs(gray[p]-prevGray[p])>8&&isBall(d[k],d[k+1],d[k+2]))mask[p]=1;
+    bg[p]+=(gray[p]-bg[p])*0.04; // slowly learn the still background
+  }
+  prevGray=gray;
+  const out=[];
+  for(const c of components(mask,2)){
+    const w=c.x1-c.x0+1,h=c.y1-c.y0+1;
+    if(c.c>220||w>26||h>26||Math.max(w,h)/Math.min(w,h)>3.5||c.c/(w*h)<0.25)continue; // ball-sized and roundish
+    let sx=0,sy=0;for(const q of c.pts){sx+=q%PW;sy+=(q/PW)|0}
+    const b={x:sx/c.c,y:sy/c.c,n:c.c};
+    if(S.table&&b.y>S.bot*PH+PH*0.3)continue; // way under the table: feet, floor
+    out.push(b);
+  }
+  return out;
 }
 
+// ---------- predictive tracker ----------
+// Remembers the ball's speed and direction, predicts where it should be next frame,
+// and only accepts a detection close to that prediction. Keeps guessing through short gaps.
+let trk=null,meas=[],lastSeenT=-9;
+let bounces=[],counts={L:0,R:0},lastBounceT=-1;
+function resetTracking(){trk=null;meas=[];bg=null;prevGray=null;bounces=[];counts={L:0,R:0};lastBounceT=-1;rally={seq:[],cool:-1}}
+function predict(t){const dt=t-trk.t;return{x:trk.x+trk.vx*dt,y:trk.y+trk.vy*dt,dt}}
+function trackStep(c,t){
+  let hit=null;
+  if(trk){
+    const p=predict(t),sp=Math.hypot(trk.vx,trk.vy);
+    const gate=14+0.5*sp*p.dt+250*p.dt+(trk.hits<3?25:0);
+    let bd=1e9,turned=false;
+    for(const b of c){
+      const dp=Math.hypot(b.x-p.x,b.y-p.y);             // where it should be if it kept going
+      const dl=Math.hypot(b.x-trk.x,b.y-trk.y)*1.15;    // near where it last was: bat hit or sharp turn
+      if(dp<gate&&dp<bd){bd=dp;hit=b;turned=false}
+      if(dl<gate&&dl<bd){bd=dl;hit=b;turned=true}
+    }
+    if(hit){
+      const dt=Math.max(p.dt,1/240);
+      if(turned){trk.vx=(hit.x-trk.x)/dt;trk.vy=(hit.y-trk.y)/dt;trk.x=hit.x;trk.y=hit.y}
+      else{trk.vx+=0.6*(hit.x-p.x)/dt;trk.vy+=0.6*(hit.y-p.y)/dt;trk.x=p.x+0.85*(hit.x-p.x);trk.y=p.y+0.85*(hit.y-p.y)}
+      trk.t=t;trk.hits++;
+      if(!trk.ok&&trk.hits>=3&&Math.hypot(trk.vx,trk.vy)>25)trk.ok=true;
+      if(trk.ok){meas.push({x:hit.x,y:hit.y,t});if(meas.length>60)meas.shift();lastSeenT=t;checkBounce()}
+    }else if(t-trk.t>(trk.ok?0.3:0.12)){trk=null}
+  }
+  if(!trk&&c.length){
+    // start a new track on the candidate nearest the middle of the table area
+    const cx=(S.x0+S.x1)/2*PW,cy=S.top*PH;
+    const b=c.reduce((a,v)=>Math.hypot(v.x-cx,v.y-cy)<Math.hypot(a.x-cx,a.y-cy)?v:a);
+    trk={x:b.x,y:b.y,vx:0,vy:0,t,hits:1,ok:false};meas=[];
+  }
+  return hit;
+}
 function checkBounce(){
-  const n=track.length;if(n<4)return;
-  const [z,a,b,c]=track.slice(-4);
-  // need 4 detections in a row, close together in time (a real flight, not random flickers)
-  if(a.t-z.t>0.1||b.t-a.t>0.1||c.t-b.t>0.1||a.t===z.t||b.t===a.t||c.t===b.t)return;
-  const v0=(a.y-z.y)/(a.t-z.t),v1=(b.y-a.y)/(b.t-a.t),v2=(c.y-b.y)/(c.t-b.t); // +down
-  const vx=Math.abs(c.x-z.x)/(c.t-z.t);
-  // falling for 2 steps, then rising clearly, while travelling sideways
-  if(v0>40&&v1>60&&v2<-60&&vx>30&&b.t-lastBounceT>0.15){
-    if(set.tab&&Math.abs(b.y-set.tab*PH)>PH*0.12)return; // not near the table surface
-    lastBounceT=b.t;
-    const side=b.x<set.net*PW?'L':'R';
-    counts[side]++;bounces.push({x:b.x,y:b.y,side,t:b.t});
-    if(bounces.length>40)bounces.shift();
-    onBounce(side,b.t);
+  if(meas.length<3)return;
+  const [a,b,c]=meas.slice(-3);
+  if(b.t-a.t>0.15||c.t-b.t>0.15)return;
+  const v1=(b.y-a.y)/(b.t-a.t),v2=(c.y-b.y)/(c.t-b.t),vxa=Math.abs(c.x-a.x)/(c.t-a.t);
+  if(!(v1>40&&v2<-40&&vxa>20&&b.t-lastBounceT>0.15))return;
+  if(S.table){
+    if(b.y<S.top*PH-PH*0.08||b.y>S.bot*PH+PH*0.04)return;   // must be at table-top height
+    if(b.x<S.x0*PW-PW*0.02||b.x>S.x1*PW+PW*0.02)return;     // and over the table
   }
+  lastBounceT=b.t;
+  const side=b.x<S.net*PW?'L':'R';
+  counts[side]++;bounces.push({x:b.x,y:b.y,side});if(bounces.length>30)bounces.shift();
+  onBounce(side,b.t);
 }
 
-// ---------- Scoring engine ----------
+// ---------- drawing ----------
+function draw(hit,t,cands){
+  const W=view.width,H=view.height,sx=W/PW,sy=H/PH;
+  vx.drawImage(video,0,0,W,H);
+  if(S.table){
+    vx.strokeStyle='rgba(90,170,255,.9)';vx.lineWidth=3;
+    const y0=S.top*H,y1=Math.max(S.bot*H,y0+2);
+    vx.strokeRect(S.x0*W,y0-2,(S.x1-S.x0)*W,y1-y0+4);
+    vx.setLineDash([8,6]);vx.strokeStyle='rgba(255,255,255,.8)';
+    vx.beginPath();vx.moveTo(S.net*W,Math.max(0,y0-H*0.25));vx.lineTo(S.net*W,y1+H*0.05);vx.stroke();vx.setLineDash([]);
+  }
+  vx.fillStyle='rgba(255,255,255,.35)';
+  for(const c of cands||[]){vx.beginPath();vx.arc(c.x*sx,c.y*sy,3,0,7);vx.fill()}
+  const recent=meas.slice(-20);
+  for(let i=1;i<recent.length;i++){
+    const p=recent[i-1],q=recent[i];if(q.t-p.t>0.25)continue;
+    vx.strokeStyle=`rgba(255,122,26,${i/recent.length})`;vx.lineWidth=4;
+    vx.beginPath();vx.moveTo(p.x*sx,p.y*sy);vx.lineTo(q.x*sx,q.y*sy);vx.stroke();
+  }
+  for(const b of bounces){
+    vx.fillStyle=b.side==='L'?'#41d17a':'#4aa8ff';vx.beginPath();vx.arc(b.x*sx,b.y*sy,8,0,7);vx.fill();
+    vx.strokeStyle='#fff';vx.lineWidth=2;vx.stroke();
+  }
+  if(trk&&trk.ok){
+    const p=hit?{x:trk.x,y:trk.y}:predict(t);
+    vx.strokeStyle='#ff7a1a';vx.lineWidth=3;if(!hit)vx.setLineDash([5,5]);
+    vx.beginPath();vx.arc(p.x*sx,p.y*sy,14,0,7);vx.stroke();vx.setLineDash([]);
+  }
+  vx.font='bold 22px Barlow, sans-serif';vx.fillStyle='rgba(0,0,0,.55)';
+  vx.fillRect(8,8,70,32);vx.fillRect(W-78,8,70,32);
+  vx.fillStyle='#41d17a';vx.fillText('L '+game.L,16,31);
+  vx.fillStyle='#4aa8ff';vx.fillText('R '+game.R,W-70,31);
+}
+
+// ---------- per-frame work ----------
+function processFrame(t){
+  if(t<lastT-0.05)resetTracking(); // video looped
+  px.drawImage(video,0,0,PW,PH);
+  lastImg=px.getImageData(0,0,PW,PH);
+  if(tableSearch&&!S.manual&&t-tableAt>1){   // look for the table every second until found
+    tableAt=t;
+    if(findTable(lastImg)){tableSearch=false;$('tstat').textContent='Table: found ✓'}
+    else $('tstat').textContent='Table: not found yet. Get the whole table in shot, or set it in “Manual adjust”.';
+  }
+  const cands=findCandidates(lastImg)||[];
+  const hit=trackStep(cands,t);
+  if(rally.seq.length&&t-lastSeenT>0.7)onLost(t); // ball gone for 0.7s ends the rally
+  frames++;lastT=t;
+  draw(hit,t,cands);
+  $('sTrk').textContent=trk&&trk.ok?(hit?'Locked':'Guessing'):'Searching';
+  $('sB').textContent=counts.L+' / '+counts.R;$('sCand').textContent=cands.length;
+}
+
+// ---------- scoring engine ----------
 const other=s=>s==='L'?'R':'L';
 const name=s=>s==='L'?'Left':'Right';
-let game={L:0,R:0,first:'L',server:'L',over:false,log:[],why:'Waiting for the first serve.'};
-let hist=[];
-let rally={seq:[],cool:-1};
-
+let game={L:0,R:0,first:'L',server:'L',over:false,log:[],why:'Waiting.'};
+let hist=[],rally={seq:[],cool:-1},armed=false;
 function serverFor(g){
   const tot=g.L+g.R;
   if(g.L>=10&&g.R>=10)return (tot-20)%2===0?g.first:other(g.first); // deuce: swap every point
@@ -283,15 +419,12 @@ function serverFor(g){
 function award(side,why,t){
   if(game.over)return;
   hist.push(JSON.stringify(game));
-  game[side]++;
-  game.server=serverFor(game);
+  game[side]++;game.server=serverFor(game);
   game.why=`Point ${name(side)}: ${why}`;
   game.log.unshift(`${game.L}–${game.R} · ${why}`);if(game.log.length>8)game.log.pop();
-  const hi=Math.max(game.L,game.R);
-  if(hi>=11&&Math.abs(game.L-game.R)>=2){game.over=true;game.why=`${name(side)} wins the game ${game.L}–${game.R}!`}
+  if(Math.max(game.L,game.R)>=11&&Math.abs(game.L-game.R)>=2){game.over=true;game.why=`${name(side)} wins the game ${game.L}–${game.R}!`}
   rally={seq:[],cool:t==null?-1:t+1.0}; // ignore bounces for 1s while the ball is picked up
-  renderScore();
-  speak();
+  renderScore();speak();
 }
 function speak(){
   if(!$('say').checked||!window.speechSynthesis)return;
@@ -300,12 +433,11 @@ function speak(){
     speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(txt));
   }catch(e){}
 }
-let armed=false;
 function setArmed(on){
   armed=on;rally={seq:[],cool:-1};
   $('arm').textContent=on?'Pause scoring':'Start scoring';
   $('arm').classList.toggle('sec',on);
-  game.why=on?`Scoring on. ${name(game.server)} to serve.`:'Scoring paused. Set up, tap the ball, then tap “Start scoring”.';
+  game.why=on?`Scoring on. ${name(game.server)} to serve.`:'Scoring paused. Tap “Start scoring” when you’re ready to play.';
   renderScore();
 }
 function onBounce(side,t){
@@ -320,7 +452,7 @@ function onBounce(side,t){
 }
 function onLost(t){
   const seq=rally.seq;if(!seq.length||game.over)return;
-  if(t!=null&&seq.length<2){rally={seq:[],cool:-1};game.why='Lost the ball, no point given.';renderScore();return} // one stray bounce isn't enough to award a point
+  if(t!=null&&seq.length<2){rally={seq:[],cool:-1};game.why='Lost the ball, no point given.';renderScore();return}
   const last=seq[seq.length-1];
   award(other(last),`${name(last).toLowerCase()} didn't return it`,t);
 }
@@ -336,59 +468,20 @@ function renderScore(){
   window.claude?.hot?.snapshot?.(()=>({game,hist}));
 }
 document.querySelectorAll('[data-pt]').forEach(b=>b.addEventListener('click',()=>award(b.dataset.pt,'added by hand',null)));
-document.querySelectorAll('[data-sim]').forEach(b=>b.addEventListener('click',()=>{
-  const v=b.dataset.sim;if(v==='lost')onLost(null);else onBounce(v,null);
-}));
+document.querySelectorAll('[data-sim]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.sim;if(v==='lost')onLost(null);else onBounce(v,null)}));
 $('undo').addEventListener('click',()=>{if(!hist.length)return;game=JSON.parse(hist.pop());game.why='Last point undone.';rally={seq:[],cool:-1};renderScore()});
-$('newg').addEventListener('click',()=>{const f=game.first;game={L:0,R:0,first:f,server:f,over:false,log:[],why:'New game. Waiting for the first serve.'};hist=[];rally={seq:[],cool:-1};renderScore()});
+$('newg').addEventListener('click',()=>{const f=game.first;game={L:0,R:0,first:f,server:f,over:false,log:[],why:'New game.'};hist=[];rally={seq:[],cool:-1};renderScore()});
 $('swap').addEventListener('click',()=>{game.first=other(game.first);game.server=serverFor(game);rally={seq:[],cool:-1};renderScore()});
 $('arm').addEventListener('click',()=>{
-  if(!armed&&!picked){game.why='First tap the ball on the video so it knows what colour to look for.';renderScore();return}
+  if(!armed&&S.ball==='tap'&&!S.picked){game.why='Hold the ball still in view and tap it on the video first.';renderScore();return}
   setArmed(!armed);
 });
+paintSwatch();
 const boot=d=>{if(d&&d.game){game=d.game;hist=d.hist||[]}setArmed(false)};
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 
-function updateStats(seen){
-  $('sL').textContent=counts.L;$('sR').textContent=counts.R;
-  $('sSeen').textContent=loaded?(seen?'Yes':'No'):'–';
-}
-
-function draw(found){
-  const W=view.width,H=view.height,sx=W/PW,sy=H/PH;
-  vx.drawImage(video,0,0,W,H);
-  // net + table lines
-  vx.lineWidth=2;vx.setLineDash([8,6]);vx.strokeStyle='rgba(255,255,255,.7)';
-  vx.beginPath();vx.moveTo(set.net*W,0);vx.lineTo(set.net*W,H);vx.stroke();
-  if(set.tab){vx.strokeStyle='rgba(120,190,255,.8)';vx.beginPath();vx.moveTo(0,set.tab*H);vx.lineTo(W,set.tab*H);vx.stroke()}
-  vx.setLineDash([]);
-  // trail
-  const recent=track.slice(-25);
-  for(let i=1;i<recent.length;i++){
-    const p=recent[i-1],q=recent[i];if(q.t-p.t>0.2)continue;
-    vx.strokeStyle=`rgba(255,122,26,${i/recent.length})`;vx.lineWidth=4;
-    vx.beginPath();vx.moveTo(p.x*sx,p.y*sy);vx.lineTo(q.x*sx,q.y*sy);vx.stroke();
-  }
-  // bounces
-  for(const b of bounces){
-    vx.fillStyle=b.side==='L'?'#41d17a':'#4aa8ff';
-    vx.beginPath();vx.arc(b.x*sx,b.y*sy,8,0,7);vx.fill();
-    vx.strokeStyle='#fff';vx.lineWidth=2;vx.stroke();
-  }
-  if(found){
-    vx.strokeStyle='#ff7a1a';vx.lineWidth=3;
-    vx.beginPath();vx.arc(found.x*sx,found.y*sy,14,0,7);vx.stroke();
-  }
-  // labels
-  vx.font='bold 20px Barlow, sans-serif';vx.fillStyle='rgba(0,0,0,.55)';
-  vx.fillRect(8,8,64,30);vx.fillRect(W-72,8,64,30);
-  vx.fillStyle='#41d17a';vx.fillText('L '+counts.L,16,30);
-  vx.fillStyle='#4aa8ff';vx.fillText('R '+counts.R,W-64,30);
-}
-
-let lastT=-1,lastSeenT=0;
+// ---------- frame loop ----------
 const hasVFC='requestVideoFrameCallback' in HTMLVideoElement.prototype;
-// With frame callbacks, only process real new camera/video frames
 let gen=0;
 if(hasVFC){
   video.addEventListener('loadedmetadata',()=>{
@@ -402,33 +495,11 @@ if(hasVFC){
     video.requestVideoFrameCallback(onFrame);
   });
 }
-function processFrame(t){
-    if(t<lastT-0.05){track=[];prevGray=null;rally={seq:[],cool:-1};lastSeenT=t} // looped
-    px.drawImage(video,0,0,PW,PH);
-    lastImg=px.getImageData(0,0,PW,PH);
-    const found=findBall(lastImg,t);
-    if(found){lastSeenT=t;track.push({x:found.x,y:found.y,t});if(track.length>200)track.shift();checkBounce()}
-    else if(rally.seq.length&&t-lastSeenT>0.7)onLost(t);
-    frames++;lastT=t;
-    draw(found);updateStats(!!found);
-}
 function tick(){
-  if(loaded&&video.readyState>=2&&(video.paused||!hasVFC)){
+  if(loaded&&video.readyState>=2){
     const t=live?performance.now()/1000:video.currentTime;
-    if(t<lastT-0.05){track=[];prevGray=null;rally={seq:[],cool:-1};lastSeenT=t} // looped
-    px.drawImage(video,0,0,PW,PH);
-    lastImg=px.getImageData(0,0,PW,PH);
-    let found=null;
-    if(t!==lastT&&!video.paused){
-      found=findBall(lastImg,t);
-      if(found){lastSeenT=t;track.push({x:found.x,y:found.y,t});if(track.length>200)track.shift();checkBounce()}
-      else if(rally.seq.length&&t-lastSeenT>0.7)onLost(t); // ball gone for 0.7s ends the rally
-      frames++;
-    }else if(video.paused){
-      const last=track[track.length-1];if(last&&Math.abs(last.t-t)<0.02)found=last;
-    }
-    lastT=t;
-    draw(found);updateStats(!!found);
+    if(!hasVFC&&!video.paused&&t!==lastT)processFrame(t);
+    else if(video.paused){px.drawImage(video,0,0,PW,PH);lastImg=px.getImageData(0,0,PW,PH);draw(null,t,[])}
   }
   const now=performance.now();
   if(now-fpsT>1000){$('sFps').textContent=frames;frames=0;fpsT=now}
