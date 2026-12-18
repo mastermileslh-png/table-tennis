@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ping pong ball tracker</title>
 <meta name="claude:search" content="A table tennis scorer that uses the phone's live camera, or a loaded video, to find the table automatically, follow the ball and mark every bounce. A scoreboard turns bounces into points to 11 with serve changes, spoken scores, undo and test buttons. Dark table-blue look with an orange ball accent, like a sports replay overlay.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%23ff7a1a%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -601,7 +602,7 @@ function checkBounce(){
   if(learnX&&S.how==='learned from bounces'&&(b.x<learnX[0]||b.x>learnX[1])&&b.x>S.x0*PW-PW*0.15&&b.x<S.x1*PW+PW*0.15){
     learnX=[Math.min(learnX[0],b.x),Math.max(learnX[1],b.x)];applyLearned(); // the learned table keeps growing
   }
-  if(b.x<S.x0*PW-PW*0.03||b.x>S.x1*PW+PW*0.03)return;               // and over the table
+  if(b.x<S.x0*PW+PW*0.01||b.x>S.x1*PW-PW*0.01)return;               // and ON the table (a bat hit just past the end isn't a bounce)
   lastBounceT=b.t;
   const side=b.x<S.net*PW?'L':'R';
   counts[side]++;bounces.push({x:b.x,y:b.y,side});if(bounces.length>30)bounces.shift();
