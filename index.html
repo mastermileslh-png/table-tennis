@@ -68,6 +68,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 <main>
 <div class="bar">
 <button id="cam">Start camera</button>
+<button id="flip" class="sec">Switch to front camera</button>
 <label class="btn sec">Load video<input id="file" type="file" accept="video/*" hidden></label>
 <button id="play" class="sec" disabled>Play</button>
 </div>
@@ -174,11 +175,13 @@ function stopCam(){
   stream=null;live=false;$('cam').textContent='Start camera';
   try{wake&&wake.release()}catch(e){}wake=null;
 }
-$('cam').addEventListener('click',async()=>{
-  if(live){stopCam();return}
+let facing='environment'; // back camera first; "Switch camera" flips to the front one and back
+async function startCam(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
   try{
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
   }catch(err){
+    stream=null;live=false;$('cam').textContent='Start camera';
     $('empty').style.display='grid';
     $('empty').textContent='The camera is blocked here. Open this page from its own web address (your GitHub Pages link) in Chrome and allow camera access.';
     return;
@@ -186,7 +189,13 @@ $('cam').addEventListener('click',async()=>{
   video.removeAttribute('src');video.srcObject=stream;live=true;
   $('cam').textContent='Stop camera';$('play').disabled=true;$('play').textContent='Play';
   video.onloadedmetadata=()=>{sizeTo();video.play().catch(()=>{})};
-  try{wake=await navigator.wakeLock.request('screen')}catch(e){}
+  if(!wake){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
+}
+$('cam').addEventListener('click',()=>{if(live)stopCam();else startCam()});
+$('flip').addEventListener('click',()=>{
+  facing=facing==='environment'?'user':'environment';
+  $('flip').textContent=facing==='user'?'Switch to back camera':'Switch to front camera';
+  if(live)startCam();
 });
 document.addEventListener('visibilitychange',async()=>{
   if(live&&document.visibilityState==='visible'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
