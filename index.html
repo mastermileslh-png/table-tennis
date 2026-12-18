@@ -82,8 +82,8 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 </div>
 
 <div class="board">
-<div class="pl L" id="pL" data-pt="L" role="button" tabindex="0"><h2>Left</h2><div class="sc" id="gL">0</div><div class="srv" id="vL"></div></div>
-<div class="pl R" id="pR" data-pt="R" role="button" tabindex="0"><h2>Right</h2><div class="sc" id="gR">0</div><div class="srv" id="vR"></div></div>
+<div class="pl L" id="pL" data-pt="L" role="button" tabindex="0"><h2 id="nL">Left</h2><div class="sc" id="gL">0</div><div class="srv" id="vL"></div></div>
+<div class="pl R" id="pR" data-pt="R" role="button" tabindex="0"><h2 id="nR">Right</h2><div class="sc" id="gR">0</div><div class="srv" id="vR"></div></div>
 </div>
 <p class="hint">Tap a score to add a point. With Voice on, say “point left” or “point right”.</p>
 <div id="why">Waiting.</div>
@@ -92,6 +92,8 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 <summary>Settings</summary>
 <div class="ctl">
 <h3>Game</h3>
+<label style="grid-template-columns:7em minmax(0,1fr)">Left player<input id="nameL" type="text" maxlength="20" autocomplete="off" placeholder="e.g. Steve" style="font-size:16px;min-height:40px"></label>
+<label style="grid-template-columns:7em minmax(0,1fr)">Right player<input id="nameR" type="text" maxlength="20" autocomplete="off" placeholder="e.g. Lewis" style="font-size:16px;min-height:40px"></label>
 <div class="bar" style="margin:0">
 <button class="sec" id="newg">New game</button>
 <button class="sec" id="swap">Swap first server</button>
@@ -809,7 +811,21 @@ function useAI(t){
 
 // ---------- scoring engine ----------
 const other=s=>s==='L'?'R':'L';
-const name=s=>s==='L'?'Left':'Right';
+const players={L:'',R:''};
+const name=s=>players[s]||(s==='L'?'Left':'Right');
+function showNames(){$('nL').textContent=name('L');$('nR').textContent=name('R')}
+for(const s of['L','R']){
+  try{players[s]=localStorage.getItem('name'+s)||''}catch(e){}
+  $('name'+s).value=players[s];
+  $('name'+s).addEventListener('input',e=>{players[s]=e.target.value.trim();try{localStorage.setItem('name'+s,players[s])}catch(_){};showNames();renderScore()});
+}
+// "2:1 to Steve", "3 all", "Steve wins 11:7"
+function scoreLine(){
+  const L=game.L,R=game.R;
+  if(game.over){const w=L>R?'L':'R';return`${name(w)} wins ${game[w]}:${game[other(w)]}`}
+  if(L===R)return L===0?'Love all':`${L} all`;
+  const lead=L>R?'L':'R';return`${game[lead]}:${game[other(lead)]} to ${name(lead)}`;
+}
 let game={L:0,R:0,first:'L',server:'L',over:false,log:[],why:'Waiting.'};
 let hist=[],rally={seq:[],cool:-1},armed=false;
 function serverFor(g){
@@ -821,17 +837,16 @@ function award(side,why,t){
   if(game.over)return;
   hist.push(JSON.stringify(game));
   game[side]++;game.server=serverFor(game);
-  game.why=`Point ${name(side)}: ${why}`;
+  game.why=`${scoreLine()} (point to ${name(side)}: ${why})`;
   game.log.unshift(`${game.L}–${game.R} · ${why}`);if(game.log.length>8)game.log.pop();
-  if(Math.max(game.L,game.R)>=11&&Math.abs(game.L-game.R)>=2){game.over=true;game.why=`${name(side)} wins the game ${game.L}–${game.R}!`}
+  if(Math.max(game.L,game.R)>=11&&Math.abs(game.L-game.R)>=2){game.over=true;game.why=scoreLine()+"!"}
   rally={seq:[],cool:t==null?-1:t+0.5}; // ignore bounces briefly after a point
   renderScore();speak();
 }
 function speak(){
   if(!$('say').checked||!window.speechSynthesis)return;
   try{
-    const s=game.server,txt=game.over?game.why.replace('–',' to '):`${game[s]}, ${game[other(s)]}`; // server's score first
-    speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(txt));
+    speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(scoreLine().replace(/(\d+):(\d+)/,'$1, $2'))); // speaks "2, 1 to Steve" ("2:1" can be read out as a time)
   }catch(e){}
 }
 function setArmed(on){
@@ -861,7 +876,7 @@ function onBounce(side,t,id){
     renderScore();return;
   }
   const sameFlight=t==null||(id===last.id&&t-last.t<1.2);
-  if(sameFlight&&(t==null||seq.length>=2)){award(other(side),`${name(side).toLowerCase()} let it bounce twice`,t);return}
+  if(sameFlight&&(t==null||seq.length>=2)){award(other(side),`${name(side)} let it bounce twice`,t);return}
   seq.splice(0,seq.length,b);renderScore();
 }
 function onLost(t){
@@ -877,7 +892,7 @@ function onLost(t){
       rally={seq:[],cool:-1};game.why='Lost sight of the ball, no point given.';renderScore();return;
     }
   }
-  award(other(last.side),`${name(last.side).toLowerCase()} didn't return it`,t);
+  award(other(last.side),`${name(last.side)} didn't return it`,t);
 }
 function renderScore(){
   for(const s of['L','R']){
@@ -919,14 +934,15 @@ function heard(txt){
   if(/new game/.test(txt)){$('newg').click();return}
   if(/\bscore\b/.test(txt)&&!/point/.test(txt)){speakScore();return}
   if(/point/.test(txt)){
-    const l=/\bleft\b/.test(txt),r=/\bright\b/.test(txt);
+    const has=s=>players[s]&&new RegExp('\\b'+players[s].toLowerCase().replace(/[^a-z0-9 ]/g,'')+'\\b').test(txt);
+    const l=/\bleft\b/.test(txt)||has('L'),r=/\bright\b/.test(txt)||has('R');
     if(l&&!r)award('L','called by voice',null);
     else if(r&&!l)award('R','called by voice',null);
     else{game.why=`Heard “${txt}” — say “point left” or “point right”.`;renderScore()}
   }
 }
 function speakScore(){
-  try{const s=game.server;speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(`${game[s]}, ${game[other(s)]}`))}catch(e){}
+  try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(scoreLine().replace(/(\d+):(\d+)/,'$1, $2')))}catch(e){}
 }
 $('voice').addEventListener('click',()=>{
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -941,7 +957,7 @@ $('voice').addEventListener('click',()=>{
 });
 
 paintSwatch();
-const boot=d=>{if(d&&d.game){game=d.game;hist=d.hist||[]}setArmed(false)};
+const boot=d=>{if(d&&d.game){game=d.game;hist=d.hist||[]}showNames();setArmed(false)};
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 
 // ---------- frame loop ----------
