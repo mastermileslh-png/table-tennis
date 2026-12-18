@@ -28,109 +28,101 @@ header p{margin:4px 0 0;color:var(--mut)}
 </style>
 <header>
 <h1>Table tennis scorer</h1>
-<p>Prop your phone side-on to the table, start the camera, then tap “Start scoring”.</p>
 </header>
 
 <style>
 main{max-width:1000px;margin:auto;padding:0 16px 32px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
-.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;max-height:75vh;margin:auto;display:grid;place-items:center}
+.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;max-height:70vh;margin:auto;display:grid;place-items:center}
 #view{width:100%;height:100%;object-fit:contain;display:block;touch-action:manipulation}
 #empty{position:absolute;inset:0;display:grid;place-items:center;color:#9fb0d3;text-align:center;padding:16px;pointer-events:none}
-#tstat{margin:8px 0 0;font-weight:600}
+.status{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 2px 0;font-size:14px;color:var(--mut)}
+.status b{color:var(--ink);font-weight:600}
 .board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:12px 0 0}
-.pl{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
-.pl h2{font-size:20px;color:var(--mut)}
-.pl .sc{font:700 72px/1 "Barlow Condensed",sans-serif;margin:4px 0}
+.pl{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}
+.pl h2{font-size:18px;color:var(--mut)}
+.pl .sc{font:700 76px/1 "Barlow Condensed",sans-serif;margin:2px 0}
 .pl.L .sc{color:#22b864}.pl.R .sc{color:#2f8fea}
 .pl .srv{font-size:14px;font-weight:600;color:var(--acc);min-height:21px}
 .pl.win{outline:3px solid var(--acc)}
 #why{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-weight:600}
+.main3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.main3 button{justify-content:center;padding:0 8px}
 #log{margin:6px 0 0;padding-left:20px;color:var(--mut);font-size:14px}
-.sim span,.lbl{align-self:center;color:var(--mut);font-size:14px}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
-.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
-.stat b{display:block;font:700 26px "Barlow Condensed",sans-serif}
-.stat span{color:var(--mut);font-size:14px}
 details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 12px;margin-top:8px}
-summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
-.ctl{display:grid;gap:10px;padding-bottom:12px}
+summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+.ctl{display:grid;gap:12px;padding-bottom:14px}
+.ctl h3{margin:6px 0 0;font:600 14px Barlow,sans-serif;color:var(--mut)}
 .ctl label{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3em;align-items:center;gap:8px;font-size:15px}
 .ctl input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .chk{display:flex!important;gap:8px}
 .chk input{width:22px;height:22px;accent-color:var(--acc)}
-#swatch{display:inline-block;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);vertical-align:middle}
-.tips{margin-top:16px;color:var(--mut);font-size:15px}
-.tips h2{font-size:24px;color:var(--ink);margin-bottom:6px}
-.tips li{margin-bottom:4px}
-@media(max-width:560px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#swatch{display:inline-block;width:18px;height:18px;border-radius:50%;border:2px solid var(--line);vertical-align:middle}
 </style>
 <main>
-<div class="bar">
-<button id="cam">Start camera</button>
-<button id="flip" class="sec">Switch to front camera</button>
-<label class="btn sec">Load video<input id="file" type="file" accept="video/*" hidden></label>
-<button id="play" class="sec" disabled>Play</button>
-</div>
-<div class="bar">
-<span class="lbl">Ball:</span>
-<button class="sec on" data-ball="white">White</button>
-<button class="sec" data-ball="orange">Orange</button>
-<button class="sec" data-ball="tap">Tap to pick <span id="swatch"></span></button>
-</div>
 <div class="stage">
 <canvas id="view" width="960" height="540"></canvas>
-<div id="empty">Prop your phone up side-on to the table, level with the net, and tap “Start camera”. Or load a recorded video.</div>
+<div id="empty">Prop your phone side-on to the table, level with the net, then tap “Start camera”.</div>
 </div>
-<div class="bar" style="align-items:center"><span id="tstat" style="font-weight:600;flex:1 1 220px">Table: not looked for yet.</span><button class="sec" id="tapT">Tap the table</button></div>
+<div class="status">
+<span id="tstat">Table: not looked for yet.</span>
+<span>Ball: <b id="sTrk">–</b></span>
+<span>Bounces <b id="sB">0 / 0</b></span>
+<span><b id="sFps">0</b> fps</span>
+<span hidden id="sCand"></span>
+</div>
+
+<div class="main3">
+<button id="cam">Start camera</button>
+<button id="arm" class="sec">Start scoring</button>
+<button id="undo" class="sec">Undo</button>
+</div>
 
 <div class="board">
-<div class="pl L" id="pL"><h2>Left player</h2><div class="sc" id="gL">0</div><div class="srv" id="vL"></div><button class="sec" data-pt="L">+1</button></div>
-<div class="pl R" id="pR"><h2>Right player</h2><div class="sc" id="gR">0</div><div class="srv" id="vR"></div><button class="sec" data-pt="R">+1</button></div>
+<div class="pl L" id="pL"><h2>Left</h2><div class="sc" id="gL">0</div><div class="srv" id="vL"></div><button class="sec" data-pt="L">+1</button></div>
+<div class="pl R" id="pR"><h2>Right</h2><div class="sc" id="gR">0</div><div class="srv" id="vR"></div><button class="sec" data-pt="R">+1</button></div>
 </div>
 <div id="why">Waiting.</div>
 <ol id="log" reversed></ol>
-<div class="bar">
-<button id="arm">Start scoring</button>
-<button class="sec" id="undo">Undo point</button>
-<button class="sec" id="newg">New game</button>
-<button class="sec" id="swap">Swap first server</button>
-</div>
-
-<div class="stats">
-<div class="stat"><b id="sTrk">–</b><span>Ball tracking</span></div>
-<div class="stat"><b id="sB">0 / 0</b><span>Bounces L / R</span></div>
-<div class="stat"><b id="sFps">0</b><span>Frames/sec</span></div>
-<div class="stat"><b id="sCand">0</b><span>Ball candidates</span></div>
-</div>
 
 <details>
-<summary>Manual adjust and testing</summary>
+<summary>Settings</summary>
 <div class="ctl">
-<div class="bar" style="margin:0"><button class="sec" id="findT">Find table again</button></div>
+<h3>Camera</h3>
+<div class="bar" style="margin:0">
+<button class="sec" id="flip">Switch to front camera</button>
+<label class="btn sec">Load a video instead<input id="file" type="file" accept="video/*" hidden></label>
+<button id="play" class="sec" disabled>Play</button>
+</div>
+<h3>Ball colour</h3>
+<div class="bar" style="margin:0">
+<button class="sec on" data-ball="white">White</button>
+<button class="sec" data-ball="orange">Orange</button>
+<button class="sec" data-ball="tap">Tap the ball <span id="swatch"></span></button>
+</div>
+<h3>Table</h3>
+<div class="bar" style="margin:0">
+<button class="sec" id="findT">Find table again</button>
+<button class="sec" id="tapT">Tap the table</button>
+</div>
 <label>Net position<input id="net" type="range" min="10" max="90" value="50"><output id="netO">50%</output></label>
 <label>Table height<input id="tab" type="range" min="5" max="95" value="60"><output id="tabO">60%</output></label>
 <label>Tap colour match<input id="tol" type="range" min="20" max="160" value="70"><output id="tolO">70</output></label>
-<label>Playback speed<input id="spd" type="range" min="0.1" max="1" step="0.05" value="1"><output id="spdO">1×</output></label>
-<label class="chk"><input id="say" type="checkbox" checked>Say the score out loud after each point</label>
-<div class="bar sim" style="margin:0">
-<span>Test scoring:</span>
+<label>Video speed<input id="spd" type="range" min="0.1" max="1" step="0.05" value="1"><output id="spdO">1×</output></label>
+<h3>Game</h3>
+<label class="chk"><input id="say" type="checkbox" checked>Say the score out loud</label>
+<div class="bar" style="margin:0">
+<button class="sec" id="newg">New game</button>
+<button class="sec" id="swap">Swap first server</button>
+</div>
+<h3>Test scoring without the camera</h3>
+<div class="bar" style="margin:0">
 <button class="sec" data-sim="L">Bounce left</button>
 <button class="sec" data-sim="R">Bounce right</button>
 <button class="sec" data-sim="lost">Ball lost</button>
 </div>
 </div>
 </details>
-
-<div class="tips">
-<h2>Getting a good result</h2>
-<ul>
-<li>Side-on, level with the net, with the whole table in shot and the phone held completely still.</li>
-<li>Bright, even light. Avoid a window or white wall right behind the table.</li>
-<li>When the table is found it gets a blue outline. If it isn't found, just tap the table in the video.</li>
-<li>An orange ring means the ball is locked on. A dashed ring means it's guessing where the ball went.</li>
-</ul>
-</div>
 </main>
 
 <script>
@@ -143,7 +135,7 @@ const proc=document.createElement('canvas'),px=proc.getContext('2d',{willReadFre
 const PW=320;let PH=180,N=PW*PH;
 
 // ---------- settings ----------
-const S={ball:'white',target:[255,255,255],picked:false,tol:70,net:.5,top:.6,bot:.6,x0:0,x1:1,table:false,manual:false};
+const S={ball:'white',target:[255,255,255],picked:false,tol:70,net:.5,top:.6,bot:.6,x0:0,x1:1,slope:0,table:false,manual:false,how:''};
 let lastImg=null,loaded=false,live=false,stream=null,wake=null;
 let frames=0,fpsT=performance.now(),lastT=-1;
 
@@ -257,7 +249,7 @@ function components(mask,minSize){
   }
   return out;
 }
-function findTable(img){
+function findTableColour(img){
   const d=img.data;let best=null;
   for(const kind of['blue','green']){
     const mask=new Uint8Array(N);
@@ -272,11 +264,11 @@ function findTable(img){
       if(!best||score>best.score)best={...c,score};
     }
   }
-  if(!best)return false;
-  return applyTable(best.pts);
+  if(!best)return null;
+  return extents(best.pts);
 }
 // Rows that are mostly table give the surface height; columns give the two ends
-function applyTable(pts){
+function extents(pts){
   const rows=new Uint32Array(PH),cols=new Uint32Array(PW);
   for(const q of pts)rows[(q/PW)|0]++;
   const rmax=Math.max(...rows);let top=-1,bot=-1;
@@ -284,12 +276,86 @@ function applyTable(pts){
   for(const q of pts){const y=(q/PW)|0;if(y>=top&&y<=bot)cols[q%PW]++}
   const cmax=Math.max(...cols);let x0=-1,x1=-1;
   for(let x=0;x<PW;x++)if(cols[x]>cmax*0.2){if(x0<0)x0=x;x1=x}
-  if(top<0||x0<0)return false;
-  S.top=top/PH;S.bot=bot/PH;S.x0=x0/PW;S.x1=x1/PW;S.net=(x0+x1)/2/PW;S.table=true;S.manual=false;
+  if(top<0||x0<0)return null;
+  return{top,bot,x0,x1,net:(x0+x1)/2,slope:0};
+}
+function setTable(e,how){
+  S.top=e.top/PH;S.bot=e.bot/PH;S.x0=e.x0/PW;S.x1=e.x1/PW;S.net=e.net/PW;S.slope=e.slope||0;
+  S.table=true;S.manual=false;S.how=how;tableSearch=false;
   $('net').value=Math.round(S.net*100);$('netO').textContent=$('net').value+'%';
   $('tab').value=Math.round(S.top*100);$('tabO').textContent=$('tab').value+'%';
+  $('tstat').textContent='Table: found ✓ ('+how+')';
   return true;
 }
+function applyTable(pts){const e=extents(pts);return e?setTable(e,'from your tap'):false}
+
+// COLOUR-FREE: the table top is the longest straight, (nearly) flat edge in the picture.
+// Try lots of rows and slight tilts, find the longest unbroken line of edge pixels.
+let G=null;
+function findTableEdges(img){
+  const d=img.data;G=new Float32Array(N);const E=new Uint8Array(N);
+  for(let p=0,k=0;p<N;p++,k+=4)G[p]=(d[k]*3+d[k+1]*6+d[k+2])/10;
+  for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){
+    const p=y*PW+x,gy=Math.abs(G[p+PW]-G[p-PW]),gx=Math.abs(G[p+1]-G[p-1]);
+    if(gy>16&&gy>gx*1.3)E[p]=1;               // a flat edge: changes going up/down, not sideways
+  }
+  const lines=[];
+  for(let si=-6;si<=6;si++){
+    const sl=si*0.012;
+    for(let y0=Math.floor(PH*0.12);y0<Math.floor(PH*0.95);y0++){
+      let st=-1,gap=0,hits=0,last=-1,bestL=0,bx0=0,bx1=0;
+      const close=()=>{if(st>=0){const L=last-st+1;if(L>bestL&&hits/L>0.6){bestL=L;bx0=st;bx1=last}}st=-1;hits=0;gap=0};
+      for(let x=0;x<PW;x++){
+        const y=Math.round(y0+sl*(x-PW/2));
+        const e=y>=1&&y<PH-1&&(E[y*PW+x]||E[(y-1)*PW+x]||E[(y+1)*PW+x]);
+        if(e){if(st<0)st=x;hits++;last=x;gap=0}
+        else if(st>=0&&++gap>5)close();
+      }
+      close();
+      if(bestL<PW*0.25)continue;
+      let score=bestL;
+      if((bx0<=3&&bx1>=PW-4)||bestL>PW*0.85)score*=0.4; // (nearly) the whole width: probably the floor or a wall line
+      score*=1-0.35*Math.abs(y0/PH-0.55);       // tables are usually around the middle of the shot
+      lines.push({score,y0,sl,x0:bx0,x1:bx1});
+    }
+  }
+  if(!lines.length)return null;
+  lines.sort((a,b)=>b.score-a.score);
+  let best=lines[0];
+  // the table top and the bottom of its side panel are two parallel lines: take the upper one
+  for(const l of lines){
+    if(l.score<best.score*0.8)break;
+    if(l.y0<best.y0&&best.y0-l.y0<PH*0.09&&Math.abs(l.sl-best.sl)<0.03&&l.x0<best.x1&&l.x1>best.x0)best=l;
+  }
+  const yAt=x=>best.y0+best.sl*(x-PW/2);
+  // net: the strongest upright edges just above the middle of the table line
+  const L=best.x1-best.x0,mid=(best.x0+best.x1)/2;let net=mid;
+  const sums=[];
+  for(let x=Math.round(mid-L*0.15);x<=Math.round(mid+L*0.15);x++){
+    if(x<1||x>=PW-1)continue;let sum=0;const yl=yAt(x);
+    for(let y=Math.round(yl-L*0.08);y<Math.round(yl-1);y++){if(y<0)continue;const p=y*PW+x;sum+=Math.abs(G[p+1]-G[p-1])}
+    sums.push([x,sum]);
+  }
+  if(sums.length){
+    const sorted=sums.map(v=>v[1]).sort((a,b)=>a-b),med=sorted[sorted.length>>1]||1;
+    const top=sums.reduce((a,v)=>v[1]>a[1]?v:a);
+    if(top[1]>med*1.8)net=top[0];
+  }
+  const yc=yAt(PW/2);
+  return{top:yc-1,bot:yc+2,x0:best.x0,x1:best.x1,net,slope:best.sl,score:best.score};
+}
+function findTable(img){
+  const ed=findTableEdges(img),co=findTableColour(img);
+  if(co&&ed){
+    const edY=ed.top+ed.slope*((co.x0+co.x1)/2-PW/2);
+    if(Math.abs(edY-co.top)<PH*0.08)return setTable({...co,top:Math.min(co.top,edY),slope:ed.slope},'edge + colour');
+    return setTable(co,'by colour');
+  }
+  if(ed)return setTable(ed,'by its edge');
+  if(co)return setTable(co,'by colour');
+  return false;
+}
+
 // Backup: you tap the table, it spreads out over everything the same colour (allowing for shadows)
 function tableFromTap(img,x,y){
   const d=img.data,k0=(y*PW+x)*4;
@@ -355,7 +421,7 @@ function findCandidates(img){
 // and only accepts a detection close to that prediction. Keeps guessing through short gaps.
 let trk=null,meas=[],lastSeenT=-9,lastSeen={x:0,y:0},trkId=0,lastCrossT=-9;
 let bounces=[],counts={L:0,R:0},lastBounceT=-1;
-function resetTracking(){trk=null;meas=[];bg=null;prevGray=null;bounces=[];counts={L:0,R:0};lastBounceT=-1;rally={seq:[],cool:-1}}
+function resetTracking(){learnB=[];learnX=null;trk=null;meas=[];bg=null;prevGray=null;bounces=[];counts={L:0,R:0};lastBounceT=-1;rally={seq:[],cool:-1}}
 function predict(t){const dt=t-trk.t;return{x:trk.x+trk.vx*dt,y:trk.y+trk.vy*dt,dt}}
 function nearEnd(x){ // bats hit the ball near the ends of the table, not in the middle
   return x<(S.x0+(S.x1-S.x0)*0.2)*PW||x>(S.x1-(S.x1-S.x0)*0.2)*PW;
@@ -394,7 +460,7 @@ function trackStep(c,t){
       if(!trk.ok&&trk.hits>=4&&smooth(trk.raw))trk.ok=true;
       if(trk.ok){
         const pv=meas[meas.length-1],nx=S.net*PW;
-        if(pv&&(pv.x-nx)*(hit.x-nx)<0)lastCrossT=t;   // the ball was seen crossing the net
+        if(pv&&(pv.x<nx)!==(hit.x<nx))lastCrossT=t;  // the ball was seen crossing the net
         meas.push({x:hit.x,y:hit.y,t});if(meas.length>60)meas.shift();
         lastSeenT=t;lastSeen={x:hit.x,y:hit.y};checkBounce();
       }
@@ -414,14 +480,36 @@ function checkBounce(){
   const v1=(b.y-a.y)/(b.t-a.t),v2=(c.y-b.y)/(c.t-b.t),vxa=Math.abs(c.x-a.x)/(c.t-a.t);
   if((b.x-a.x)*(c.x-b.x)<=0)return; // a bounce doesn't change the sideways direction
   if(!(v1>40&&v2<-40&&vxa>60&&b.t-lastBounceT>0.15))return;
-  if(S.table){
-    if(b.y<S.top*PH-PH*0.08||b.y>S.bot*PH+PH*0.04)return;   // must be at table-top height
-    if(b.x<S.x0*PW-PW*0.02||b.x>S.x1*PW+PW*0.02)return;     // and over the table
+  if(!S.table){learnFromBounce(b);return}
+  const lineY=S.slope*(b.x-PW/2);
+  if(b.y<S.top*PH+lineY-PH*0.08||b.y>S.bot*PH+lineY+PH*0.05)return; // must be at table-top height
+  if(learnX&&S.how==='learned from bounces'&&(b.x<learnX[0]||b.x>learnX[1])&&b.x>S.x0*PW-PW*0.15&&b.x<S.x1*PW+PW*0.15){
+    learnX=[Math.min(learnX[0],b.x),Math.max(learnX[1],b.x)];applyLearned(); // the learned table keeps growing
   }
+  if(b.x<S.x0*PW-PW*0.03||b.x>S.x1*PW+PW*0.03)return;               // and over the table
   lastBounceT=b.t;
   const side=b.x<S.net*PW?'L':'R';
   counts[side]++;bounces.push({x:b.x,y:b.y,side});if(bounces.length>30)bounces.shift();
   onBounce(side,b.t,trk.id);
+}
+
+// LAST RESORT: watch where the ball bounces during the warm-up and learn the table from that
+let learnB=[],learnX=null,learnY=0;
+function applyLearned(){
+  const [mn,mx]=learnX,pad=Math.max((mx-mn)*0.25,PW*0.06);
+  setTable({top:learnY-1,bot:learnY+2,x0:Math.max(0,mn-pad),x1:Math.min(PW-1,mx+pad),net:(mn+mx)/2,slope:0},'learned from bounces');
+}
+function learnFromBounce(b){
+  bounces.push({x:b.x,y:b.y,side:'?'});if(bounces.length>30)bounces.shift();
+  learnB.push({x:b.x,y:b.y});if(learnB.length>12)learnB.shift();
+  if(learnB.length<3)return;
+  const ys=learnB.map(v=>v.y).sort((a,b)=>a-b),my=ys[ys.length>>1];
+  const ok=learnB.filter(v=>Math.abs(v.y-my)<PH*0.07);
+  if(ok.length<3)return;
+  const xs=ok.map(v=>v.x),mn=Math.min(...xs),mx=Math.max(...xs);
+  if(mx-mn<PW*0.25)return; // need bounces on both halves
+  learnX=[mn,mx];learnY=my;applyLearned();
+  bounces=[];learnB=[];
 }
 
 // ---------- drawing ----------
@@ -429,11 +517,11 @@ function draw(hit,t,cands){
   const W=view.width,H=view.height,sx=W/PW,sy=H/PH;
   drawVideo(vx,W,H);
   if(S.table){
-    vx.strokeStyle='rgba(90,170,255,.9)';vx.lineWidth=3;
-    const y0=S.top*H,y1=Math.max(S.bot*H,y0+2);
-    vx.strokeRect(S.x0*W,y0-2,(S.x1-S.x0)*W,y1-y0+4);
-    vx.setLineDash([8,6]);vx.strokeStyle='rgba(255,255,255,.8)';
-    vx.beginPath();vx.moveTo(S.net*W,Math.max(0,y0-H*0.25));vx.lineTo(S.net*W,y1+H*0.05);vx.stroke();vx.setLineDash([]);
+    const yl=x=>(S.top*PH+S.slope*(x-PW/2))*sy;
+    vx.strokeStyle='rgba(90,170,255,.95)';vx.lineWidth=5;
+    vx.beginPath();vx.moveTo(S.x0*W,yl(S.x0*PW));vx.lineTo(S.x1*W,yl(S.x1*PW));vx.stroke();
+    vx.setLineDash([8,6]);vx.strokeStyle='rgba(255,255,255,.85)';vx.lineWidth=2;
+    const ny=yl(S.net*PW);vx.beginPath();vx.moveTo(S.net*W,ny-H*0.12);vx.lineTo(S.net*W,ny+H*0.03);vx.stroke();vx.setLineDash([]);
   }
   vx.fillStyle='rgba(255,255,255,.35)';
   for(const c of cands||[]){vx.beginPath();vx.arc(c.x*sx,c.y*sy,3,0,7);vx.fill()}
@@ -465,8 +553,7 @@ function processFrame(t){
   lastImg=px.getImageData(0,0,PW,PH);
   if(tableSearch&&!S.manual&&t-tableAt>1){   // look for the table every second until found
     tableAt=t;
-    if(findTable(lastImg)){tableSearch=false;$('tstat').textContent='Table: found ✓'}
-    else $('tstat').textContent='Table: not found yet. Tap on the table in the video to show it.';
+    if(!findTable(lastImg))$('tstat').textContent='Table: still looking… (it can also learn the table from your first few bounces, or tap it)';
   }
   const cands=findCandidates(lastImg)||[];
   const hit=trackStep(cands,t);
@@ -507,8 +594,8 @@ function speak(){
 function setArmed(on){
   armed=on;rally={seq:[],cool:-1};
   $('arm').textContent=on?'Pause scoring':'Start scoring';
-  $('arm').classList.toggle('sec',on);
-  game.why=on?`Scoring on. ${name(game.server)} to serve.`:'Scoring paused. Tap “Start scoring” when you’re ready to play.';
+  $('arm').classList.toggle('sec',!on);
+  game.why=on?(S.table?`Scoring on. ${name(game.server)} to serve.`:'Scoring on. Hit a few warm-up balls so it can learn the table.'):'Scoring paused. Tap “Start scoring” when you’re ready.';
   renderScore();
 }
 // STRICT RULES: a point is only given when a real rally was clearly seen.
@@ -560,7 +647,6 @@ $('undo').addEventListener('click',()=>{if(!hist.length)return;game=JSON.parse(h
 $('newg').addEventListener('click',()=>{const f=game.first;game={L:0,R:0,first:f,server:f,over:false,log:[],why:'New game.'};hist=[];rally={seq:[],cool:-1};renderScore()});
 $('swap').addEventListener('click',()=>{game.first=other(game.first);game.server=serverFor(game);rally={seq:[],cool:-1};renderScore()});
 $('arm').addEventListener('click',()=>{
-  if(!armed&&!S.table){game.why='Waiting to find the table. Get the whole table in shot, or set it in “Manual adjust”.';renderScore();return}
   if(!armed&&S.ball==='tap'&&!S.picked){game.why='Hold the ball still in view and tap it on the video first.';renderScore();return}
   setArmed(!armed);
 });
