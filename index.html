@@ -121,7 +121,8 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 
 <h3>AI ball detection</h3>
 <label style="grid-template-columns:7em minmax(0,1fr)">Publishable key<input id="aiKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="rf_..." style="font-size:16px;min-height:40px"></label>
-<label style="grid-template-columns:7em minmax(0,1fr)">Model ID<input id="aiModel" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="project/1" style="font-size:16px;min-height:40px"></label>
+<label style="grid-template-columns:7em minmax(0,1fr)">Model ID<input id="aiModel" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. pingpong-2/1" style="font-size:16px;min-height:40px"></label>
+<p style="margin:0;font-size:14px;color:var(--mut)">Use a model whose type is YOLOv8, YOLOv5 or Roboflow 3.0. YOLOv11 models don’t run in browsers.</p>
 <label style="grid-template-columns:7em minmax(0,1fr)">Table &amp; racket model<input id="aiModel2" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="tabletennistest/1" placeholder="optional, e.g. tabletennistest/1" style="font-size:16px;min-height:40px"></label>
 <div class="bar" style="margin:0;align-items:center"><button class="sec" id="aiGo">Start AI</button><span id="aiStat" style="font-size:14px;color:var(--mut)">AI off</span></div>
 <p style="margin:0;font-size:14px;color:var(--mut)">Once it's set up, AI starts by itself when you tap Start.</p>
@@ -286,19 +287,66 @@ function findTableColour(img){
     const mask=new Uint8Array(N);
     for(let p=0,k=0;p<N;p++,k+=4){
       const r=d[k],g=d[k+1],b=d[k+2];
+      const sat=Math.max(r,g,b)-Math.min(r,g,b);if(sat<35)continue; // table colours are strong, not off-white or grey
       if(kind==='blue'?(b>35&&b>r+12&&b>=g-12):(g>35&&g>r+8&&g>b-5&&r+g+b<540))mask[p]=1;
     }
-    for(const c of components(mask,N*0.01)){
+    bridge(mask);                              // join the two halves across the net and the white lines
+    const full=mask.slice();
+    // Split the picture into horizontal bands wherever a row has hardly any table colour (e.g. banners
+    // between a blue wall and the table), and look for the table inside each band as well as overall.
+    const frac=new Float32Array(PH);for(let y=0;y<PH;y++){let n=0;for(let x=0;x<PW;x++)n+=mask[y*PW+x];frac[y]=n/PW}
+    const bands=[[0,PH-1]];
+    for(const th of[0.1,0.25,0.4]){let st=-1; // try a few cut levels: rooms differ
+      for(let y=0;y<=PH;y++){const on=y<PH&&frac[y]>=th;if(on&&st<0)st=y;if(!on&&st>=0){if(y-st>=3)bands.push([st,y-1]);st=-1}}}
+    const cands=[];
+    for(const [b0,b1] of bands){
+      const m=new Uint8Array(N);for(let y=b0;y<=b1;y++)for(let x=0;x<PW;x++)m[y*PW+x]=mask[y*PW+x];
+      for(const c of components(erode(erode(m)),N*0.006))cands.push(c); // shaving 2px also snaps thin bridges
+    }
+    for(const c of cands){
       const w=c.x1-c.x0+1,h=c.y1-c.y0+1;
-      if(w<PW*0.25||w/h<1.2)continue;            // a table is wide and flat, walls aren't
-      const score=c.c*(w/PW);
-      if(!best||score>best.score)best={...c,score};
+      if(w<PW*0.25||w/h<1.2)continue;            // a table is wide and flat
+      if(c.y0<=2||c.c>N*0.4)continue;            // curtains and walls reach the top of the picture / fill it
+      const wb=whiteBorder(d,c);                 // real tables have white edge lines
+      const score=c.c*(w/PW)*(wb>0.12?0.4+wb:0.15);
+      if(!best||score>best.score)best={...c,score,full};
     }
   }
   if(!best)return null;
-  return extents(best.pts);
+  return extents(grow(best.pts,best.full));
+}
+function erode(m){const o=new Uint8Array(N);for(let y=1;y<PH-1;y++)for(let x=1;x<PW-1;x++){const p=y*PW+x;o[p]=m[p]&&m[p-1]&&m[p+1]&&m[p-PW]&&m[p+PW]?1:0}return o}
+// grow the shaved shape back to its full size (only into pixels that were table-coloured)
+function grow(pts,full){
+  const inS=new Uint8Array(N);for(const q of pts)inS[q]=1;
+  for(let r=0;r<3;r++){const add=[];for(let p=PW;p<N-PW;p++){if(inS[p]||!full[p])continue;if(inS[p-1]||inS[p+1]||inS[p-PW]||inS[p+PW])add.push(p)}for(const p of add)inS[p]=1}
+  const out=[];for(let p=0;p<N;p++)if(inS[p])out.push(p);return out;
 }
 // Rows that are mostly table give the surface height; columns give the two ends
+// Fill small gaps in a mask (the net, the white centre line) so the table is one piece
+function bridge(mask){
+  const gx=Math.round(6*K),gy=2; // the net across, thin white lines along: don't join the table to the background
+  for(let y=0;y<PH;y++){let last=-1;for(let x=0;x<PW;x++){const p=y*PW+x;if(mask[p]){if(last>=0&&x-last>1&&x-last<=gx)for(let i=last+1;i<x;i++)mask[y*PW+i]=1;last=x}}}
+  for(let x=0;x<PW;x++){let last=-1;for(let y=0;y<PH;y++){const p=y*PW+x;if(mask[p]){if(last>=0&&y-last>1&&y-last<=gy)for(let i=last+1;i<y;i++)mask[i*PW+x]=1;last=y}}}
+}
+// How much of the shape's outline has a bright white line just outside it (a table's edge lines)
+function whiteBorder(d,c){
+  const inC=new Uint8Array(N);for(const q of c.pts)inC[q]=1;
+  const white=q=>{const k=q*4,r=d[k],g=d[k+1],b=d[k+2],mx=Math.max(r,g,b);return mx>150&&mx-Math.min(r,g,b)<70};
+  let hit=0,n=0;
+  for(let x=c.x0;x<=c.x1;x+=2){            // along the top edge
+    let y=c.y0;while(y<=c.y1&&!inC[y*PW+x])y++;if(y>c.y1)continue;n++;
+    for(let j=1;j<=4;j++){const yy=y-j;if(yy>=0&&white(yy*PW+x)){hit++;break}}
+  }
+  for(let y=c.y0;y<=c.y1;y+=2){            // along the left and right edges
+    let x=c.x0;while(x<=c.x1&&!inC[y*PW+x])x++;if(x>c.x1)continue;
+    let x2=c.x1;while(x2>=c.x0&&!inC[y*PW+x2])x2--;
+    n+=2;
+    for(let j=1;j<=4;j++){if(x-j>=0&&white(y*PW+x-j)){hit++;break}}
+    for(let j=1;j<=4;j++){if(x2+j<PW&&white(y*PW+x2+j)){hit++;break}}
+  }
+  return n?hit/n:0;
+}
 function extents(pts){
   const rows=new Uint32Array(PH),cols=new Uint32Array(PW);
   for(const q of pts)rows[(q/PW)|0]++;
@@ -308,10 +356,13 @@ function extents(pts){
   const cmax=Math.max(...cols);let x0=-1,x1=-1;
   for(let x=0;x<PW;x++)if(cols[x]>cmax*0.2){if(x0<0)x0=x;x1=x}
   if(top<0||x0<0)return null;
-  return{top,bot,x0,x1,net:(x0+x1)/2,slope:0};
+  const shape=new Int16Array(PH*2).fill(-1); // the table's shape: left and right edge on each row
+  for(const q of pts){const y=(q/PW)|0,x=q%PW;if(y<top||y>bot)continue;
+    if(shape[y*2]<0||x<shape[y*2])shape[y*2]=x;if(x>shape[y*2+1])shape[y*2+1]=x}
+  return{top,bot,x0,x1,net:(x0+x1)/2,slope:0,rows:shape};
 }
 function setTable(e,how){
-  S.top=e.top/PH;S.bot=e.bot/PH;S.x0=e.x0/PW;S.x1=e.x1/PW;S.net=e.net/PW;S.slope=e.slope||0;
+  S.top=e.top/PH;S.bot=e.bot/PH;S.x0=e.x0/PW;S.x1=e.x1/PW;S.net=e.net/PW;S.slope=e.slope||0;S.rows=e.rows||null;
   S.table=true;S.manual=false;S.how=how;tableSearch=false;
   $('net').value=Math.round(S.net*100);$('netO').textContent=$('net').value+'%';
   $('tab').value=Math.round(S.top*100);$('tabO').textContent=$('tab').value+'%';
@@ -458,7 +509,7 @@ function phoneMoved(){
   if(!S.manual&&S.how!=='from your tap'){S.table=false;tableSearch=true;tableAt=-9;$('tstat').textContent='Hold the phone still…'}
 }
 function findCandidates(img,pred){
-  const d=img.data,gray=new Uint8Array(N),mask=new Uint8Array(N);
+  const d=img.data,gray=new Uint8Array(N),mask=new Uint8Array(N),dbA=new Int16Array(N),mov=new Uint8Array(N);
   for(let p=0,k=0;p<N;p++,k+=4)gray[p]=(d[k]*3+d[k+1]*6+d[k+2])/10;
   if(!bg){bg=Float32Array.from(gray);prevGray=gray;return null}
   // whole picture got brighter/darker (camera exposure) or most of it moved (phone knocked): relearn
@@ -479,6 +530,7 @@ function findCandidates(img,pred){
   for(let p=0,k=0;p<N;p++,k+=4){
     const x=p%PW,y=(p/PW)|0,near=x>=wx0&&x<=wx1&&y>=wy0&&y<=wy1;
     const dB=gray[p]-bg[p],dF=Math.abs(gray[p]-prevGray[p]);
+    dbA[p]=dB;if(dF>15)mov[p]=1;
     bg[p]+=(gray[p]-bg[p])*0.04; // slowly learn the still background
     if(dF<(near?4:7))continue;
     const r=d[k],g=d[k+1],b=d[k+2];
@@ -495,6 +547,9 @@ function findCandidates(img,pred){
     if(ok)mask[p]=1;
   }
   prevGray=gray;
+  // People: big moving shapes. A spot stuck to one is probably an arm, hand or shirt, not the ball.
+  const people=[];
+  for(const c of components(mov,Math.round(300*K*K))){const pad=4*K;people.push([c.x0-pad,c.y0-pad,c.x1+pad,c.y1+pad])}
   const out=[];
   for(const c of components(mask,2)){
     const w=c.x1-c.x0+1,h=c.y1-c.y0+1;
@@ -503,8 +558,14 @@ function findCandidates(img,pred){
     let sx=0,sy=0;for(const q of c.pts){sx+=q%PW;sy+=(q/PW)|0}
     const bl={x:sx/c.c,y:sy/c.c,n:c.c};
     if(S.table&&bl.y>S.bot*PH+PH*0.3)continue; // way under the table: feet, floor
+    // how ball-like is it? much brighter than what's normally there, ball-sized, and not part of a person
+    let br=0;for(const q of c.pts)br+=Math.abs(dbA[q]);br/=c.c;
+    const onPerson=people.some(b=>bl.x>=b[0]&&bl.x<=b[2]&&bl.y>=b[1]&&bl.y<=b[3]);
+    const sizeOk=c.c>=3&&c.c<=80*K*K?1:0.5;
+    bl.score=br*sizeOk*(onPerson?0.25:1);bl.onPerson=onPerson;
     out.push(bl);
   }
+  out.sort((a,b)=>b.score-a.score);
   return out;
 }
 
@@ -527,7 +588,7 @@ function smooth(raw){ // a real ball keeps going the same way sideways, with ste
   const st=[];for(let i=1;i<4;i++)st.push(Math.hypot(r[i].x-r[i-1].x,r[i].y-r[i-1].y)/(r[i].t-r[i-1].t));
   return Math.max(...st)/Math.min(...st)<=3&&Math.abs(r[3].x-r[0].x)/(r[3].t-r[0].t)>120*K; // ball speed, not a person swaying
 }
-function mkTrack(b,t){return{x:b.x,y:b.y,vx:0,vy:0,t,hits:1,ok:false,id:++trkId,raw:[{x:b.x,y:b.y,t}]}}
+function mkTrack(b,t){return{x:b.x,y:b.y,vx:0,vy:0,t,hits:1,ok:false,id:++trkId,raw:[{x:b.x,y:b.y,t}],q:b.score||0,pc:b.onPerson?1:0}}
 function associate(tr,c,used,t){
   const p=predict(t,tr),gate=gateOf(tr,p.dt),canTurn=tr.ok&&nearEnd(tr.x);
   let hit=null,bd=1e9,turned=false;
@@ -548,21 +609,34 @@ function update(tr,hit,turned,p,t){
   if(turned){tr.vx=(hit.x-tr.x)/dt;tr.vy=(hit.y-tr.y)/dt;tr.x=hit.x;tr.y=hit.y;tr.raw=[]}
   else{tr.vx+=0.6*(hit.x-p.x)/dt;tr.vy+=0.6*(hit.y-p.y)/dt;tr.x=p.x+0.85*(hit.x-p.x);tr.y=p.y+0.85*(hit.y-p.y)}
   tr.raw.push({x:hit.x,y:hit.y,t});if(tr.raw.length>8)tr.raw.shift();
+  tr.q=tr.q*0.7+(hit.score||0)*0.3;           // how ball-like its recent sightings have been
+  tr.pc=hit.onPerson?(tr.pc||0)+1:0;           // how many sightings in a row were stuck to a person
   tr.t=t;tr.hits++;
 }
 function seen(hit,t){
   const pv=meas[meas.length-1],nx=S.net*PW;
   if(pv&&(pv.x<nx)!==(hit.x<nx))lastCrossT=t;  // the ball was seen crossing the net
   meas.push({x:hit.x,y:hit.y,t});if(meas.length>60)meas.shift();
-  lastSeenT=t;lastSeen={x:hit.x,y:hit.y,vx:trk?trk.vx:0};checkBounce();
+  lastSeenT=t;lastSeen={x:hit.x,y:hit.y,vx:trk?trk.vx:0};
+  // The rally remembers THE ball: only the track that's been following it (or one that clearly carries on
+  // from where it just was, e.g. picked up again after a bat hit) can say where the ball is now.
+  if(rallyBall.id!=null&&trk){
+    if(trk.id!==rallyBall.id){
+      const f=trk.raw[0]||hit,dt=f.t-rallyBall.t;
+      if(dt>=-0.05&&dt<0.5&&Math.hypot(f.x-rallyBall.x,f.y-rallyBall.y)<40*K+500*K*Math.max(dt,0))rallyBall.id=trk.id;
+    }
+    if(trk.id===rallyBall.id){rallyBall.x=hit.x;rallyBall.y=hit.y;rallyBall.vx=trk.vx;rallyBall.t=t}
+  }
+  checkBounce();
 }
+let rallyBall={id:null,x:0,y:0,vx:0,t:-9};
 function trackStep(c,t){
   const used=new Set();let hit=null;
   if(trk){
     const a=associate(trk,c,used,t);
     if(a.hit&&!zigzag(trk,a.hit,a.turned)){
       trk.slow=Math.abs(trk.vx)<80*K?(trk.slow||0)+1:0;    // a flying ball always moves sideways quickly
-      if(trk.slow>=3)trk=null; // stopped moving like a ball (it's junk, or the ball is dead)
+      if(trk.slow>=3||trk.pc>=5)trk=null; // stopped moving like a ball, or it's been part of a person for a while
       else{update(trk,a.hit,a.turned,a.p,t);used.add(a.hit);hit=a.hit;seen(hit,t)}
     }else if(t-trk.t>0.3)trk=null;
   }
@@ -575,7 +649,7 @@ function trackStep(c,t){
     update(tr,a.hit,false,a.p,t);used.add(a.hit);
     if(tr.hits>=4&&smooth(tr.raw)){
       tr.dead=true;
-      if(!trk||t-trk.t>0.05||(trk.slow||0)>0||Math.abs(tr.vx)>2*Math.abs(trk.vx)||(tr.ai&&!trk.ai)){ // switch if the current ball was lost or is clearly the wrong thing
+      if(!trk||t-trk.t>0.05||(trk.slow||0)>0||Math.abs(tr.vx)>2*Math.abs(trk.vx)||(tr.ai&&!trk.ai)||tr.q>1.5*trk.q||trk.pc>=2){ // switch if the current ball was lost or is clearly the wrong thing
         tr.ok=true;tr.dead=false;trk=tr;hit=a.hit;
         meas=tr.raw.slice(0,-1);seen(hit,t);    // keep its short history so a bounce right away still counts
       }
@@ -583,8 +657,9 @@ function trackStep(c,t){
   }
   tent=tent.filter(x=>!x.dead&&x!==trk);
   const cx=(S.x0+S.x1)/2*PW,cy=S.top*PH;
-  const free=c.filter(b=>!used.has(b)).sort((a,b)=>Math.hypot(a.x-cx,a.y-cy)-Math.hypot(b.x-cx,b.y-cy));
-  for(const b of free){if(tent.length>=8)break;tent.push(mkTrack(b,t))}
+  // start new "maybe" tracks on the most ball-like spots first (the list is already sorted that way)
+  const free=c.filter(b=>!used.has(b));
+  for(const b of free){if(tent.length>=14)break;tent.push(mkTrack(b,t))}
   return hit;
 }
 function checkBounce(){
@@ -599,10 +674,30 @@ function checkBounce(){
   };
   if(test(m[n-3],m[n-2],m[n-1]))b=m[n-2];
   else if(n>=5&&m[n-3].y>=m[n-4].y&&m[n-3].y>=m[n-2].y&&test(m[n-5],m[n-3],m[n-1]))b=m[n-3];
+  // Physics check (works from any camera angle, even when the V is shallow): in flight, gravity only ever
+  // makes the ball's downward speed INCREASE. A sudden drop in downward speed at a low point = a bounce.
+  if(!b&&n>=6){
+    const j=n-3,pts=m.slice(j-3,n);                     // 3 sightings before the low point, 2 after
+    let okT=true;for(let i=1;i<pts.length;i++)if(pts[i].t-pts[i-1].t>0.2||pts[i].t<=pts[i-1].t)okT=false;
+    const slope=(arr)=>{const n2=arr.length,mt=arr.reduce((a,p)=>a+p.t,0)/n2,my=arr.reduce((a,p)=>a+p.y,0)/n2;
+      let num=0,den=0;for(const p of arr){num+=(p.t-mt)*(p.y-my);den+=(p.t-mt)**2}return den?num/den:0};
+    const low=m[j],before=slope(m.slice(j-3,j+1)),after=slope(m.slice(j,n));
+    const sideways=(low.x-m[j-3].x)*(m[n-1].x-low.x)>0&&Math.abs(m[n-1].x-m[j-3].x)/(m[n-1].t-m[j-3].t)>40*K;
+    if(okT&&sideways&&low.y>=m[j-1].y-1*K&&low.y>=m[j+1].y-1*K&&before>5*K&&after<-5*K&&after-before<-50*K)b=low;
+  }
   if(!b||b.t-lastBounceT<=0.15)return;
   if(!S.table){learnFromBounce(b);return}
-  const lineY=S.slope*(b.x-PW/2);
-  if(b.y<S.top*PH+lineY-PH*0.08||b.y>S.bot*PH+lineY+PH*0.05)return; // must be at table-top height
+  if(S.rows){
+    // the ball sits just above the surface when it bounces: look for table directly under it
+    let on=false;const m=PW*0.01;
+    for(let y=Math.max(0,Math.floor(b.y-PH*0.01));y<=Math.min(PH-1,Math.ceil(b.y+PH*0.08));y++){
+      const a=S.rows[y*2],z=S.rows[y*2+1];if(a>=0&&b.x>a+m&&b.x<z-m){on=true;break}
+    }
+    if(!on)return;
+  }else{
+    const lineY=S.slope*(b.x-PW/2);
+    if(b.y<S.top*PH+lineY-PH*0.08||b.y>S.bot*PH+lineY+PH*0.05)return; // must be at table-top height
+  }
   if(learnX&&S.how==='learned from bounces'&&(b.x<learnX[0]||b.x>learnX[1])&&b.x>S.x0*PW-PW*0.15&&b.x<S.x1*PW+PW*0.15){
     learnX=[Math.min(learnX[0],b.x),Math.max(learnX[1],b.x)];applyLearned(); // the learned table keeps growing
   }
@@ -636,7 +731,14 @@ function learnFromBounce(b){
 function draw(hit,t,cands){
   const W=view.width,H=view.height,sx=W/PW,sy=H/PH;
   vx.clearRect(0,0,W,H); // the video shows through; only draw the tracking on top
-  if(S.table){
+  if(S.table&&S.rows){
+    vx.strokeStyle='rgba(90,170,255,.95)';vx.lineWidth=3;vx.beginPath();let st=false;
+    for(let y=0;y<PH;y++){const a=S.rows[y*2];if(a<0)continue;if(!st){vx.moveTo(a*sx,y*sy);st=true}else vx.lineTo(a*sx,y*sy)}
+    for(let y=PH-1;y>=0;y--){const z=S.rows[y*2+1];if(z<0)continue;vx.lineTo(z*sx,y*sy)}
+    vx.closePath();vx.stroke();
+    vx.setLineDash([8,6]);vx.strokeStyle='rgba(255,255,255,.85)';vx.lineWidth=2;
+    vx.beginPath();vx.moveTo(S.net*W,S.top*H-H*0.06);vx.lineTo(S.net*W,S.bot*H+H*0.02);vx.stroke();vx.setLineDash([]);
+  }else if(S.table){
     const yl=x=>(S.top*PH+S.slope*(x-PW/2))*sy;
     vx.strokeStyle='rgba(90,170,255,.95)';vx.lineWidth=5;
     vx.beginPath();vx.moveTo(S.x0*W,yl(S.x0*PW));vx.lineTo(S.x1*W,yl(S.x1*PW));vx.stroke();
@@ -691,7 +793,7 @@ function processFrameNow(t){
   if(trk){const p=predict(t);pred={x:p.x,y:p.y,r:gateOf(trk,p.dt)}}
   const cands=findCandidates(lastImg,pred)||[];
   const hit=trackStep(cands,t);
-  if(rally.seq.length&&t-lastSeenT>1.0)onLost(t); // ball gone for 1s might end the rally
+  if(rally.seq.length&&t-rallyBall.t>1.0)onLost(t); // the rally's ball not seen for 1s might end the rally
   frames++;lastT=t;
   draw(hit,t,cands);
   $('sTrk').textContent=moving?'hold phone still':trk&&trk.ok?(hit?'Locked':'Guessing'):'Searching';
@@ -702,7 +804,7 @@ function processFrameNow(t){
 // ---------- AI ball detection (Roboflow inferencejs) ----------
 // The AI looks at whole camera frames (as fast as the phone allows, often 5-20 a second) and says
 // "the ball is here". That instantly gives the tracker the ball, and the tracker fills in every frame between.
-let ai={on:false,busy:false,engine:null,worker:null,det:null,n:0,nT:performance.now(),conf:0.5};
+let ai={on:false,busy:false,engine:null,worker:null,det:null,n:0,nT:performance.now(),conf:0.5,checks:0,seenAny:0,warned:false};
 bindRange('aiConf','aiConfO',v=>(ai.conf=v/100,v+'%'));
 try{$('aiKey').value=localStorage.getItem('aiKey')||'';$('aiModel').value=localStorage.getItem('aiModel')||'';const m2=localStorage.getItem('aiModel2');if(m2!==null)$('aiModel2').value=m2}catch(e){}
 function loadScript(src){return new Promise((ok,bad)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>bad(new Error('could not load '+src));document.head.append(s)})}
@@ -763,9 +865,11 @@ async function aiLoop(){
       if(best){
         let x=best.x/vw*PW,y=best.y/vh*PH;
         if(live&&facing==='user')x=PW-x;   // match the mirrored front-camera view
-        ai.det={x,y,t:t0,conf:best.conf};ai.last=ai.det;
+        ai.det={x,y,t:t0,conf:best.conf};ai.last=ai.det;ai.seenAny++;
       }
-      ai.n++;
+      ai.n++;ai.checks++;
+      // the AI is running but has never seen a ball: most likely a model type browsers can't run (e.g. YOLOv11)
+      if(!ai.warned&&ai.checks>150&&!ai.seenAny&&preds.length===0){ai.warned=true;$('aiStat').textContent='⚠ The AI is running but hasn’t seen anything yet. If your model is YOLOv11 it won’t work in a browser — try model ID pingpong-2/1.';game.why='AI isn’t seeing the ball — check Settings → AI ball detection.';renderScore()}
       const rest=100-(performance.now()-started);if(rest>0)await new Promise(r=>setTimeout(r,rest)); // max ~10 checks a second
     }catch(err){$('aiStat').textContent='AI error: '+(err&&err.message||err);await new Promise(r=>setTimeout(r,500))}
     const now=performance.now();if(now-ai.nT>1000){$('aiFps').textContent=ai.n;ai.n=0;ai.nT=now}
@@ -849,6 +953,7 @@ function serverFor(g){
   return Math.floor(tot/2)%2===0?g.first:other(g.first);              // otherwise every 2 points
 }
 function award(side,why,t){
+  ev('POINT',side,why,t??'');
   if(game.over)return;
   hist.push(JSON.stringify(game));
   game[side]++;game.server=serverFor(game);
@@ -877,6 +982,8 @@ function setArmed(on){
 //  - "not returned" needs a real rally AND the ball last seen off the end of the table or below it
 //  Test buttons (t == null) skip the camera checks.
 function onBounce(side,t,id){
+  if(t!=null)ev('bounce',side,t,'x',lastSeen.x/K,'y',lastSeen.y/K,'track',id);
+  if(t!=null&&armed&&!moving){rallyBall={id,x:lastSeen.x,y:lastSeen.y,vx:lastSeen.vx,t}}
   if(t!=null&&(!armed||moving))return;
   if(game.over||(t!=null&&t<rally.cool))return;
   const seq=rally.seq,b={side,t,id};
@@ -895,15 +1002,16 @@ function onBounce(side,t,id){
   seq.splice(0,seq.length,b);renderScore();
 }
 function onLost(t){
+  if(t!=null)ev('lost',t,'ball last at x',rallyBall.x/K,'y',rallyBall.y/K,'vx',rallyBall.vx/K,'seq',rally.seq.map(b=>b.side).join(''));
   const seq=rally.seq;if(!seq.length||game.over)return;
   if(t!=null&&moving){rally={seq:[],cool:-1};return}
   const last=seq[seq.length-1];
   if(t!=null){
     // ball left play: past the end, below the table, or heading out past a player at their end
-    const L=(S.x1-S.x0)*PW,inL=lastSeen.x<S.x0*PW+L*0.2,inR=lastSeen.x>S.x1*PW-L*0.2;
-    const off=lastSeen.x<S.x0*PW-PW*0.02||lastSeen.x>S.x1*PW+PW*0.02||lastSeen.y>S.bot*PH+PH*0.04||
-      (inL&&lastSeen.vx<-60*K)||(inR&&lastSeen.vx>60*K);
-    if(seq.length<2||lastSeenT<=last.t||!off){
+    const B=rallyBall,L=(S.x1-S.x0)*PW,inL=B.x<S.x0*PW+L*0.2,inR=B.x>S.x1*PW-L*0.2;
+    const off=B.x<S.x0*PW-PW*0.02||B.x>S.x1*PW+PW*0.02||B.y>S.bot*PH+PH*0.04||
+      (inL&&B.vx<-60*K)||(inR&&B.vx>60*K);
+    if(seq.length<2||B.t<=last.t||!off){
       rally={seq:[],cool:-1};game.why='Lost sight of the ball, no point given.';renderScore();return;
     }
   }
@@ -971,6 +1079,8 @@ $('voice').addEventListener('click',()=>{
     game.why='Listening. Say “point left”, “point right”, “undo” or “score”.';renderScore()}catch(e){}
 });
 
+const evlog=[];function ev(...a){evlog.push(a.map(v=>typeof v==='number'?+v.toFixed(2):v).join(' '));if(evlog.length>80)evlog.shift()}
+window.__debug=()=>({evlog,table:{...S,rows:undefined,hasShape:!!S.rows},costMs,armed,moving,rally:rally.seq,rallyBall}); // for automated tests
 paintSwatch();
 const boot=d=>{if(d&&d.game){game=d.game;hist=d.hist||[]}showNames();setArmed(false)};
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
@@ -983,7 +1093,8 @@ if(hasVFC){
     const my=++gen; // one frame-callback chain per source
     const onFrame=(now,meta)=>{
       if(my!==gen)return;
-      const t=live?now/1000:meta.mediaTime;
+      // use the moment the camera CAPTURED the frame (not when it arrived): steadier timing = better physics
+      const t=live?((meta.captureTime||meta.expectedDisplayTime||now)/1000):meta.mediaTime;
       if(loaded&&!video.paused&&t!==lastT)processFrame(t);
       video.requestVideoFrameCallback(onFrame);
     };
