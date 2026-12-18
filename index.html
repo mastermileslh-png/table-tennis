@@ -132,7 +132,7 @@ const video=document.createElement('video');
 video.muted=true;video.playsInline=true;video.loop=true;
 const view=$('view'),vx=view.getContext('2d');
 const proc=document.createElement('canvas'),px=proc.getContext('2d',{willReadFrequently:true});
-const PW=320;let PH=180,N=PW*PH;
+const PW=480,K=PW/320;let PH=270,N=PW*PH; // K scales pixel sizes and speeds
 
 // ---------- settings ----------
 const S={ball:'white',target:[255,255,255],picked:false,tol:70,net:.5,top:.6,bot:.6,x0:0,x1:1,slope:0,table:false,manual:false,how:''};
@@ -382,47 +382,66 @@ $('tapT').addEventListener('click',()=>{tapTable=true;$('tstat').textContent='Ta
 $('findT').addEventListener('click',()=>{S.manual=false;S.table=false;tableSearch=true;tableAt=0;$('tstat').textContent='Table: looking…'});
 
 // ---------- ball finding ----------
+// A pixel might be the ball if it's (1) different from the learned still background, (2) changed since
+// the last frame, and (3) looks like the ball. For a white ball, (3) just means "brighter than what's
+// normally there", which still works when the ball is a faint blurry streak.
+// Near where the tracker expects the ball, the thresholds are lower, so it holds on to faint frames.
 let bg=null,prevGray=null;
-function isBall(r,g,b){
-  if(S.ball==='white'){const mx=Math.max(r,g,b),mn=Math.min(r,g,b);return mx>140&&mn>105&&mx-mn<70}
-  if(S.ball==='orange')return r>140&&r-b>70&&r>=g&&g>45;
-  const dr=r-S.target[0],dg=g-S.target[1],db=b-S.target[2];return dr*dr+dg*dg+db*db<S.tol*S.tol;
-}
-function findCandidates(img){
+function findCandidates(img,pred){
   const d=img.data,gray=new Uint8Array(N),mask=new Uint8Array(N);
-  let changed=0;
   for(let p=0,k=0;p<N;p++,k+=4)gray[p]=(d[k]*3+d[k+1]*6+d[k+2])/10;
   if(!bg){bg=Float32Array.from(gray);prevGray=gray;return null}
-  for(let p=0;p<N;p++)if(Math.abs(gray[p]-prevGray[p])>16)changed++;
-  if(changed>N*0.08){ // phone moved or the camera changed its brightness: relearn the background
+  // whole picture got brighter/darker (camera exposure) or most of it moved (phone knocked): relearn
+  let sum=0,big=0,n=0;
+  for(let p=0;p<N;p+=7){const df=gray[p]-prevGray[p];sum+=df;if(Math.abs(df)>16)big++;n++}
+  if(Math.abs(sum/n)>5||big>n*0.4){
     for(let p=0;p<N;p++)bg[p]+=(gray[p]-bg[p])*0.5;
     prevGray=gray;return null;
   }
+  let wx0=-1,wx1=-1,wy0=-1,wy1=-1;
+  if(pred){const r=pred.r+6*K;wx0=pred.x-r;wx1=pred.x+r;wy0=pred.y-r;wy1=pred.y+r}
+  const white=S.ball==='white',orange=S.ball==='orange',tol2=S.tol*S.tol,[tr,tg,tb]=S.target;
   for(let p=0,k=0;p<N;p++,k+=4){
-    // different from the learned background AND moving right now AND ball-coloured
-    if(Math.abs(gray[p]-bg[p])>18&&Math.abs(gray[p]-prevGray[p])>8&&isBall(d[k],d[k+1],d[k+2]))mask[p]=1;
+    const x=p%PW,y=(p/PW)|0,near=x>=wx0&&x<=wx1&&y>=wy0&&y<=wy1;
+    const dB=gray[p]-bg[p],dF=Math.abs(gray[p]-prevGray[p]);
     bg[p]+=(gray[p]-bg[p])*0.04; // slowly learn the still background
+    if(dF<(near?4:7))continue;
+    const r=d[k],g=d[k+1],b=d[k+2];
+    let ok;
+    if(white){
+      const sat=Math.max(r,g,b)-Math.min(r,g,b);
+      ok=dB>(near?9:20)&&sat<95;                         // brighter than the background, not strongly coloured
+    }else if(orange){
+      ok=Math.abs(dB)>(near?6:12)&&r-b>(near?30:50)&&r>=g-10&&r>90;
+    }else{
+      const dr=r-tr,dg=g-tg,db=b-tb;
+      ok=Math.abs(dB)>(near?6:12)&&dr*dr+dg*dg+db*db<tol2*(near?1.6:1);
+    }
+    if(ok)mask[p]=1;
   }
   prevGray=gray;
   const out=[];
   for(const c of components(mask,2)){
     const w=c.x1-c.x0+1,h=c.y1-c.y0+1;
-    if(c.c>220||w>26||h>26||Math.max(w,h)/Math.min(w,h)>3.5||c.c/(w*h)<0.25)continue; // ball-sized and roundish
+    // ball-sized and roundish (a blurred ball is a short streak, so allow some stretch)
+    if(c.c>230*K*K||w>30*K||h>30*K||Math.max(w,h)/Math.min(w,h)>4||c.c/(w*h)<0.22)continue;
     let sx=0,sy=0;for(const q of c.pts){sx+=q%PW;sy+=(q/PW)|0}
-    const b={x:sx/c.c,y:sy/c.c,n:c.c};
-    if(S.table&&b.y>S.bot*PH+PH*0.3)continue; // way under the table: feet, floor
-    out.push(b);
+    const bl={x:sx/c.c,y:sy/c.c,n:c.c};
+    if(S.table&&bl.y>S.bot*PH+PH*0.3)continue; // way under the table: feet, floor
+    out.push(bl);
   }
   return out;
 }
 
-// ---------- predictive tracker ----------
-// Remembers the ball's speed and direction, predicts where it should be next frame,
-// and only accepts a detection close to that prediction. Keeps guessing through short gaps.
-let trk=null,meas=[],lastSeenT=-9,lastSeen={x:0,y:0},trkId=0,lastCrossT=-9;
+// ---------- tracker ----------
+// Follows several "maybe the ball" things at once. The first one that moves like a real ball
+// (smoothly, one way, at ball speed) becomes THE ball. Then it predicts where the ball goes next,
+// keeps guessing through short gaps, and allows sharp turns only near the bats.
+let trk=null,tent=[],meas=[],lastSeenT=-9,lastSeen={x:0,y:0,vx:0},trkId=0,lastCrossT=-9;
 let bounces=[],counts={L:0,R:0},lastBounceT=-1;
-function resetTracking(){learnB=[];learnX=null;trk=null;meas=[];bg=null;prevGray=null;bounces=[];counts={L:0,R:0};lastBounceT=-1;rally={seq:[],cool:-1}}
-function predict(t){const dt=t-trk.t;return{x:trk.x+trk.vx*dt,y:trk.y+trk.vy*dt,dt}}
+function resetTracking(){learnB=[];learnX=null;trk=null;tent=[];meas=[];bg=null;prevGray=null;bounces=[];counts={L:0,R:0};lastBounceT=-1;rally={seq:[],cool:-1}}
+function predict(t,tr=trk){const dt=t-tr.t;return{x:tr.x+tr.vx*dt,y:tr.y+tr.vy*dt,dt}}
+function gateOf(tr,dt){return 14*K+0.5*Math.hypot(tr.vx,tr.vy)*dt+250*K*dt+(tr.hits<3?25*K:0)}
 function nearEnd(x){ // bats hit the ball near the ends of the table, not in the middle
   return x<(S.x0+(S.x1-S.x0)*0.2)*PW||x>(S.x1-(S.x1-S.x0)*0.2)*PW;
 }
@@ -431,55 +450,81 @@ function smooth(raw){ // a real ball keeps going the same way sideways, with ste
   const r=raw.slice(-4),dx=[];for(let i=1;i<4;i++)dx.push(r[i].x-r[i-1].x);
   if(!(dx.every(v=>v>0.5)||dx.every(v=>v<-0.5)))return false;
   const st=[];for(let i=1;i<4;i++)st.push(Math.hypot(r[i].x-r[i-1].x,r[i].y-r[i-1].y)/(r[i].t-r[i-1].t));
-  return Math.max(...st)/Math.min(...st)<=3&&Math.abs(r[3].x-r[0].x)/(r[3].t-r[0].t)>40;
+  return Math.max(...st)/Math.min(...st)<=3&&Math.abs(r[3].x-r[0].x)/(r[3].t-r[0].t)>120*K; // ball speed, not a person swaying
 }
-function newTrack(b,t){trk={x:b.x,y:b.y,vx:0,vy:0,t,hits:1,ok:false,id:++trkId,raw:[{x:b.x,y:b.y,t}]};meas=[]}
+function mkTrack(b,t){return{x:b.x,y:b.y,vx:0,vy:0,t,hits:1,ok:false,id:++trkId,raw:[{x:b.x,y:b.y,t}]}}
+function associate(tr,c,used,t){
+  const p=predict(t,tr),gate=gateOf(tr,p.dt),canTurn=tr.ok&&nearEnd(tr.x);
+  let hit=null,bd=1e9,turned=false;
+  for(const b of c){
+    if(used.has(b))continue;
+    const dp=Math.hypot(b.x-p.x,b.y-p.y);
+    if(dp<gate&&dp<bd){bd=dp;hit=b;turned=false}
+    if(canTurn){const dl=Math.hypot(b.x-tr.x,b.y-tr.y)*1.15;if(dl<gate&&dl<bd){bd=dl;hit=b;turned=true}}
+  }
+  return{hit,turned,p};
+}
+function zigzag(tr,hit,turned){ // sideways direction flipping away from the bats = not a ball
+  const raw=tr.raw,pr=raw[raw.length-1],pr2=raw[raw.length-2];
+  return !turned&&pr&&pr2&&(pr.x-pr2.x)*(hit.x-pr.x)<-1*K;
+}
+function update(tr,hit,turned,p,t){
+  const dt=Math.max(p.dt,1/240);
+  if(turned){tr.vx=(hit.x-tr.x)/dt;tr.vy=(hit.y-tr.y)/dt;tr.x=hit.x;tr.y=hit.y;tr.raw=[]}
+  else{tr.vx+=0.6*(hit.x-p.x)/dt;tr.vy+=0.6*(hit.y-p.y)/dt;tr.x=p.x+0.85*(hit.x-p.x);tr.y=p.y+0.85*(hit.y-p.y)}
+  tr.raw.push({x:hit.x,y:hit.y,t});if(tr.raw.length>8)tr.raw.shift();
+  tr.t=t;tr.hits++;
+}
+function seen(hit,t){
+  const pv=meas[meas.length-1],nx=S.net*PW;
+  if(pv&&(pv.x<nx)!==(hit.x<nx))lastCrossT=t;  // the ball was seen crossing the net
+  meas.push({x:hit.x,y:hit.y,t});if(meas.length>60)meas.shift();
+  lastSeenT=t;lastSeen={x:hit.x,y:hit.y,vx:trk?trk.vx:0};checkBounce();
+}
 function trackStep(c,t){
-  let hit=null;
+  const used=new Set();let hit=null;
   if(trk){
-    const p=predict(t),sp=Math.hypot(trk.vx,trk.vy);
-    const gate=14+0.5*sp*p.dt+250*p.dt+(trk.hits<3?25:0);
-    const canTurn=trk.ok&&nearEnd(trk.x);
-    let bd=1e9,turned=false;
-    for(const b of c){
-      const dp=Math.hypot(b.x-p.x,b.y-p.y);             // where it should be if it kept going
-      if(dp<gate&&dp<bd){bd=dp;hit=b;turned=false}
-      if(canTurn){                                      // bat hit: sharp turn near where it last was
-        const dl=Math.hypot(b.x-trk.x,b.y-trk.y)*1.15;
-        if(dl<gate&&dl<bd){bd=dl;hit=b;turned=true}
+    const a=associate(trk,c,used,t);
+    if(a.hit&&!zigzag(trk,a.hit,a.turned)){
+      trk.slow=Math.abs(trk.vx)<80*K?(trk.slow||0)+1:0;    // a flying ball always moves sideways quickly
+      if(trk.slow>=3)trk=null; // stopped moving like a ball (it's junk, or the ball is dead)
+      else{update(trk,a.hit,a.turned,a.p,t);used.add(a.hit);hit=a.hit;seen(hit,t)}
+    }else if(t-trk.t>0.3)trk=null;
+  }
+  // Always keep watching other "maybe the ball" things in the background, so if the ball gets
+  // hidden (behind a player, a blurry frame) it's picked up again straight away.
+  for(const tr of tent){
+    const a=associate(tr,c,used,t);
+    if(!a.hit){if(t-tr.t>0.12)tr.dead=true;continue}
+    if(zigzag(tr,a.hit,false)){tr.dead=true;continue}
+    update(tr,a.hit,false,a.p,t);used.add(a.hit);
+    if(tr.hits>=4&&smooth(tr.raw)){
+      tr.dead=true;
+      if(!trk||t-trk.t>0.05||(trk.slow||0)>0||Math.abs(tr.vx)>2*Math.abs(trk.vx)){ // switch if the current ball was lost or is clearly the wrong thing
+        tr.ok=true;tr.dead=false;trk=tr;hit=a.hit;
+        meas=tr.raw.slice(0,-1);seen(hit,t);    // keep its short history so a bounce right away still counts
       }
     }
-    if(hit){
-      const dt=Math.max(p.dt,1/240),raw=trk.raw,pr=raw[raw.length-1],pr2=raw[raw.length-2];
-      // zig-zag (sideways direction flipping) away from the bats = not a ball: start again
-      if(!turned&&pr&&pr2&&(pr.x-pr2.x)*(hit.x-pr.x)<-1){newTrack(hit,t);return null}
-      if(turned){trk.vx=(hit.x-trk.x)/dt;trk.vy=(hit.y-trk.y)/dt;trk.x=hit.x;trk.y=hit.y;trk.raw=[]}
-      else{trk.vx+=0.6*(hit.x-p.x)/dt;trk.vy+=0.6*(hit.y-p.y)/dt;trk.x=p.x+0.85*(hit.x-p.x);trk.y=p.y+0.85*(hit.y-p.y)}
-      trk.raw.push({x:hit.x,y:hit.y,t});if(trk.raw.length>8)trk.raw.shift();
-      trk.t=t;trk.hits++;
-      if(!trk.ok&&trk.hits>=4&&smooth(trk.raw))trk.ok=true;
-      if(trk.ok){
-        const pv=meas[meas.length-1],nx=S.net*PW;
-        if(pv&&(pv.x<nx)!==(hit.x<nx))lastCrossT=t;  // the ball was seen crossing the net
-        meas.push({x:hit.x,y:hit.y,t});if(meas.length>60)meas.shift();
-        lastSeenT=t;lastSeen={x:hit.x,y:hit.y};checkBounce();
-      }
-    }else if(t-trk.t>(trk.ok?0.3:0.12)){trk=null}
   }
-  if(!trk&&c.length){
-    // start a new track on the candidate nearest the middle of the table area
-    const cx=(S.x0+S.x1)/2*PW,cy=S.top*PH;
-    newTrack(c.reduce((a,v)=>Math.hypot(v.x-cx,v.y-cy)<Math.hypot(a.x-cx,a.y-cy)?v:a),t);
-  }
+  tent=tent.filter(x=>!x.dead&&x!==trk);
+  const cx=(S.x0+S.x1)/2*PW,cy=S.top*PH;
+  const free=c.filter(b=>!used.has(b)).sort((a,b)=>Math.hypot(a.x-cx,a.y-cy)-Math.hypot(b.x-cx,b.y-cy));
+  for(const b of free){if(tent.length>=8)break;tent.push(mkTrack(b,t))}
   return hit;
 }
 function checkBounce(){
-  if(meas.length<3||!trk||trk.hits<5)return;
-  const [a,b,c]=meas.slice(-3);
-  if(b.t-a.t>0.15||c.t-b.t>0.15)return;
-  const v1=(b.y-a.y)/(b.t-a.t),v2=(c.y-b.y)/(c.t-b.t),vxa=Math.abs(c.x-a.x)/(c.t-a.t);
-  if((b.x-a.x)*(c.x-b.x)<=0)return; // a bounce doesn't change the sideways direction
-  if(!(v1>40&&v2<-40&&vxa>60&&b.t-lastBounceT>0.15))return;
+  if(meas.length<3||!trk||trk.hits<4)return;
+  // Look for the lowest point of a V: falling then rising, moving the same way sideways.
+  // Check with 1 frame either side, and with 2 frames either side (blur can hide the first frame).
+  const m=meas,n=m.length;let b=null;
+  const test=(a,mid,c)=>{
+    if(mid.t-a.t>0.2||c.t-mid.t>0.2||mid.t<=a.t||c.t<=mid.t)return false;
+    const v1=(mid.y-a.y)/(mid.t-a.t),v2=(c.y-mid.y)/(c.t-mid.t),vx=Math.abs(c.x-a.x)/(c.t-a.t);
+    return (mid.x-a.x)*(c.x-mid.x)>0&&v1>40*K&&v2<-40*K&&vx>60*K;
+  };
+  if(test(m[n-3],m[n-2],m[n-1]))b=m[n-2];
+  else if(n>=5&&m[n-3].y>=m[n-4].y&&m[n-3].y>=m[n-2].y&&test(m[n-5],m[n-3],m[n-1]))b=m[n-3];
+  if(!b||b.t-lastBounceT<=0.15)return;
   if(!S.table){learnFromBounce(b);return}
   const lineY=S.slope*(b.x-PW/2);
   if(b.y<S.top*PH+lineY-PH*0.08||b.y>S.bot*PH+lineY+PH*0.05)return; // must be at table-top height
@@ -555,7 +600,9 @@ function processFrame(t){
     tableAt=t;
     if(!findTable(lastImg))$('tstat').textContent='Table: still looking… (it can also learn the table from your first few bounces, or tap it)';
   }
-  const cands=findCandidates(lastImg)||[];
+  let pred=null;
+  if(trk){const p=predict(t);pred={x:p.x,y:p.y,r:gateOf(trk,p.dt)}}
+  const cands=findCandidates(lastImg,pred)||[];
   const hit=trackStep(cands,t);
   if(rally.seq.length&&t-lastSeenT>1.0)onLost(t); // ball gone for 1s might end the rally
   frames++;lastT=t;
@@ -611,7 +658,9 @@ function onBounce(side,t,id){
   if(last&&t!=null&&t-last.t>2.5){seq.length=0;last=null} // old bounce, ball was dead: start fresh
   if(!last){seq.push(b);game.why=`${name(side)} side bounce… watching the rally`;renderScore();return}
   if(last.side!==side){
-    if(t==null||lastCrossT>last.t){seq.push(b);game.why=`Rally: ${seq.length} bounces`}
+    // crossed the net: seen crossing, or picked up again on the far side already heading away from the net
+    const away=id!==last.id&&trk&&(side==='R'?trk.vx>60*K:trk.vx<-60*K)&&t-last.t<1.6;
+    if(t==null||lastCrossT>last.t||away){seq.push(b);game.why=`Rally: ${seq.length} bounces`}
     else{seq.splice(0,seq.length,b);game.why='Bounce ignored (no net crossing seen).'}
     renderScore();return;
   }
@@ -623,7 +672,10 @@ function onLost(t){
   const seq=rally.seq;if(!seq.length||game.over)return;
   const last=seq[seq.length-1];
   if(t!=null){
-    const off=lastSeen.x<S.x0*PW-PW*0.02||lastSeen.x>S.x1*PW+PW*0.02||lastSeen.y>S.bot*PH+PH*0.04;
+    // ball left play: past the end, below the table, or heading out past a player at their end
+    const L=(S.x1-S.x0)*PW,inL=lastSeen.x<S.x0*PW+L*0.2,inR=lastSeen.x>S.x1*PW-L*0.2;
+    const off=lastSeen.x<S.x0*PW-PW*0.02||lastSeen.x>S.x1*PW+PW*0.02||lastSeen.y>S.bot*PH+PH*0.04||
+      (inL&&lastSeen.vx<-60*K)||(inR&&lastSeen.vx>60*K);
     if(seq.length<2||lastSeenT<=last.t||!off){
       rally={seq:[],cool:-1};game.why='Lost sight of the ball, no point given.';renderScore();return;
     }
