@@ -72,6 +72,7 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 <span id="tstat">Table: –</span>
 <span>Ball: <b id="sTrk">–</b></span>
 <span id="aiBadge" hidden>AI on (<b id="aiFps">0</b>/s)</span>
+<span id="aiBadge2" hidden>Rackets: <b id="aiRk">0</b></span>
 </div>
 
 <div class="main3">
@@ -115,6 +116,7 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 <h3>AI ball detection</h3>
 <label style="grid-template-columns:7em minmax(0,1fr)">Publishable key<input id="aiKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="rf_..." style="font-size:16px;min-height:40px"></label>
 <label style="grid-template-columns:7em minmax(0,1fr)">Model ID<input id="aiModel" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="project/1" style="font-size:16px;min-height:40px"></label>
+<label style="grid-template-columns:7em minmax(0,1fr)">Table &amp; racket model<input id="aiModel2" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="tabletennistest/1" placeholder="optional, e.g. tabletennistest/1" style="font-size:16px;min-height:40px"></label>
 <div class="bar" style="margin:0;align-items:center"><button class="sec" id="aiGo">Start AI</button><span id="aiStat" style="font-size:14px;color:var(--mut)">AI off</span></div>
 <p style="margin:0;font-size:14px;color:var(--mut)">Once it's set up, AI starts by itself when you tap Start.</p>
 
@@ -505,7 +507,7 @@ function findCandidates(img,pred){
 // keeps guessing through short gaps, and allows sharp turns only near the bats.
 let trk=null,tent=[],meas=[],lastSeenT=-9,lastSeen={x:0,y:0,vx:0},trkId=0,lastCrossT=-9;
 let bounces=[],counts={L:0,R:0},lastBounceT=-1;
-function resetTracking(){moveHist=[];moving=false;small=null;tableCands=[];learnB=[];learnX=null;trk=null;tent=[];meas=[];bg=null;prevGray=null;bounces=[];counts={L:0,R:0};lastBounceT=-1;rally={seq:[],cool:-1}}
+function resetTracking(){rackets=[];aiTableHits=[];moveHist=[];moving=false;small=null;tableCands=[];learnB=[];learnX=null;trk=null;tent=[];meas=[];bg=null;prevGray=null;bounces=[];counts={L:0,R:0};lastBounceT=-1;rally={seq:[],cool:-1}}
 function predict(t,tr=trk){const dt=t-tr.t;return{x:tr.x+tr.vx*dt,y:tr.y+tr.vy*dt,dt}}
 function gateOf(tr,dt){return 14*K+0.5*Math.hypot(tr.vx,tr.vy)*dt+250*K*dt+(tr.hits<3?25*K:0)}
 function nearEnd(x){ // bats hit the ball near the ends of the table, not in the middle
@@ -526,7 +528,7 @@ function associate(tr,c,used,t){
     if(used.has(b))continue;
     const dp=Math.hypot(b.x-p.x,b.y-p.y);
     if(dp<gate&&dp<bd){bd=dp;hit=b;turned=false}
-    if(canTurn){const dl=Math.hypot(b.x-tr.x,b.y-tr.y)*1.15;if(dl<gate&&dl<bd){bd=dl;hit=b;turned=true}}
+    if(canTurn&&(!rackets.length||nearRacket(tr.x,tr.y,t))){const dl=Math.hypot(b.x-tr.x,b.y-tr.y)*1.15;if(dl<gate&&dl<bd){bd=dl;hit=b;turned=true}}
   }
   return{hit,turned,p};
 }
@@ -651,6 +653,7 @@ function draw(hit,t,cands){
     vx.strokeStyle='#ff7a1a';vx.lineWidth=3;if(!hit)vx.setLineDash([5,5]);
     vx.beginPath();vx.arc(p.x*sx,p.y*sy,14,0,7);vx.stroke();vx.setLineDash([]);
   }
+  for(const r of rackets){if(t-r.t<0.6){vx.strokeStyle='rgba(255,90,200,.9)';vx.lineWidth=2;vx.strokeRect((r.x-r.w/2)*sx,(r.y-r.h/2)*sy,r.w*sx,r.h*sy)}}
   if(ai.on&&ai.last&&t-ai.last.t<0.5){vx.strokeStyle='#ffe14d';vx.lineWidth=2;vx.strokeRect(ai.last.x*sx-12,ai.last.y*sy-12,24,24)}
   vx.font='bold 22px Barlow, sans-serif';vx.fillStyle='rgba(0,0,0,.55)';
   vx.fillRect(8,8,70,32);vx.fillRect(W-78,8,70,32);
@@ -685,7 +688,7 @@ function processFrame(t){
 // "the ball is here". That instantly gives the tracker the ball, and the tracker fills in every frame between.
 let ai={on:false,busy:false,engine:null,worker:null,det:null,n:0,nT:performance.now(),conf:0.5};
 bindRange('aiConf','aiConfO',v=>(ai.conf=v/100,v+'%'));
-try{$('aiKey').value=localStorage.getItem('aiKey')||'';$('aiModel').value=localStorage.getItem('aiModel')||''}catch(e){}
+try{$('aiKey').value=localStorage.getItem('aiKey')||'';$('aiModel').value=localStorage.getItem('aiModel')||'';const m2=localStorage.getItem('aiModel2');if(m2!==null)$('aiModel2').value=m2}catch(e){}
 function loadScript(src){return new Promise((ok,bad)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>bad(new Error('could not load '+src));document.head.append(s)})}
 async function getEngineClass(){
   let C=window.inferencejs?.InferenceEngine||window.InferenceEngine;
@@ -694,20 +697,30 @@ async function getEngineClass(){
   if(!C)throw new Error('AI library did not load');
   return C;
 }
+async function startModel(model,key){
+  model=model.replace(/^https?:\/\/[^/]+\//,'').replace(/\/model\//,'/');
+  const parts=model.split('/'),last=parts[parts.length-1];
+  if(/^\d+$/.test(last)&&parts.length>=2)return await ai.engine.startWorker(parts[parts.length-2],Number(last),key);
+  if(ai.engine.startWorkerByModelId)return await ai.engine.startWorkerByModelId(model,key);
+  throw new Error('use the project/version form of the model ID, e.g. pingpong-2/1');
+}
 $('aiGo').addEventListener('click',async()=>{
-  if(ai.on){ai.on=false;try{localStorage.setItem('aiOn','0')}catch(e){};try{ai.engine&&ai.worker!=null&&ai.engine.stopWorker(ai.worker)}catch(e){};ai.worker=null;$('aiGo').textContent='Start AI';$('aiStat').textContent='AI off';$('aiBadge').hidden=true;return}
+  if(ai.on){try{ai.worker2!=null&&ai.engine.stopWorker(ai.worker2)}catch(e){};ai.worker2=null;$('aiBadge2').hidden=true;ai.on=false;try{localStorage.setItem('aiOn','0')}catch(e){};try{ai.engine&&ai.worker!=null&&ai.engine.stopWorker(ai.worker)}catch(e){};ai.worker=null;$('aiGo').textContent='Start AI';$('aiStat').textContent='AI off';$('aiBadge').hidden=true;return}
   const key=$('aiKey').value.trim(),model=$('aiModel').value.trim().replace(/^https?:\/\/[^/]+\//,'').replace(/\/model\//,'/');
   if(!key||!model){$('aiStat').textContent='Fill in both boxes first.';return}
   try{localStorage.setItem('aiKey',key);localStorage.setItem('aiModel',model)}catch(e){}
   $('aiStat').textContent='Loading AI… (first time can take a minute)';$('aiGo').disabled=true;
   try{
     const C=await getEngineClass();ai.engine=ai.engine||new C();
-    const parts=model.split('/'),last=parts[parts.length-1];
-    if(/^\d+$/.test(last)&&parts.length>=2)ai.worker=await ai.engine.startWorker(parts[parts.length-2],Number(last),key); // project/version
-    else if(ai.engine.startWorkerByModelId)ai.worker=await ai.engine.startWorkerByModelId(model,key);                   // workspace/model-id
-    else throw new Error('use the project/version form of the model ID, e.g. pingpong-2/1');
+    ai.worker=await startModel(model,key);
     ai.on=true;try{localStorage.setItem('aiOn','1')}catch(e){};$('aiGo').textContent='Stop AI';$('aiStat').textContent='AI running ✓';$('aiBadge').hidden=false;
     aiLoop();
+    // optional second model: finds the table and the rackets
+    const m2=$('aiModel2').value.trim();try{localStorage.setItem('aiModel2',m2)}catch(e){}
+    if(m2){
+      try{ai.worker2=await startModel(m2,key);$('aiStat').textContent='AI running ✓ (ball + table & rackets)';$('aiBadge2').hidden=false;aiLoop2()}
+      catch(e){$('aiStat').textContent='Ball AI running ✓. Table & racket model failed: '+(e&&e.message||e)}
+    }
   }catch(err){
     $('aiStat').textContent='AI failed to start: '+(err&&err.message||err)+'. Check the key and model ID (some model types don’t run in browsers; try another).';
   }
@@ -741,6 +754,45 @@ async function aiLoop(){
     const now=performance.now();if(now-ai.nT>1000){$('aiFps').textContent=ai.n;ai.n=0;ai.nT=now}
   }
 }
+// Second model, a few times a second: the table (until it's found) and the rackets
+let rackets=[],aiTableHits=[];
+async function aiLoop2(){
+  while(ai.on&&ai.worker2!=null){
+    await new Promise(r=>setTimeout(r,220));
+    if(!loaded||video.readyState<2||video.paused||moving)continue;
+    const t0=live?performance.now()/1000:video.currentTime;
+    try{
+      const bmp=await createImageBitmap(video),vw=bmp.width,vh=bmp.height;
+      const res=await ai.engine.infer(ai.worker2,bmp);try{bmp.close&&bmp.close()}catch(e){}
+      const preds=Array.isArray(res)?res:(res?.predictions||[]);
+      const conv=b=>{let x=b.x/vw*PW;if(live&&facing==='user')x=PW-x;return{x,y:b.y/vh*PH,w:(b.width||0)/vw*PW,h:(b.height||0)/vh*PH}};
+      const rk=[];let tb=null;
+      for(const p of preds){
+        const conf=p.confidence??p.score??0,cls=String(p.class??p.label??'').toLowerCase(),b=p.bbox||p;
+        if(b.x==null)continue;
+        if(/racket|racquet|bat|paddle/.test(cls)&&conf>=0.35)rk.push({...conv(b),t:t0});
+        if(/table/.test(cls)&&conf>=0.5&&(!tb||conf>tb.conf))tb={...conv(b),conf};
+      }
+      rackets=rk;$('aiRk').textContent=rk.length;
+      if(tb&&!S.manual&&S.how!=='from your tap'){
+        // the table's box: its top edge is the playing surface, its left/right edges are the ends
+        const e={top:tb.y-tb.h/2,bot:tb.y-tb.h/2+3,x0:tb.x-tb.w/2,x1:tb.x+tb.w/2,net:tb.x,slope:0};
+        aiTableHits.push(e);if(aiTableHits.length>3)aiTableHits.shift();
+        const same=(a,b)=>Math.abs(a.top-b.top)<PH*0.03&&Math.abs(a.x0-b.x0)<PW*0.04&&Math.abs(a.x1-b.x1)<PW*0.04;
+        if(aiTableHits.length===3&&same(aiTableHits[0],aiTableHits[1])&&same(aiTableHits[1],aiTableHits[2])&&S.how!=='AI'){
+          // keep the edge-finder's tilt and net if it already agrees with the AI's table
+          if(S.table&&Math.abs(S.top*PH-e.top)<PH*0.05){e.slope=S.slope;if(Math.abs(S.net*PW-e.net)<PW*0.08)e.net=S.net*PW}
+          setTable(e,'AI');
+        }
+      }else aiTableHits=[];
+    }catch(err){await new Promise(r=>setTimeout(r,800))}
+  }
+}
+function nearRacket(x,y,t){
+  for(const r of rackets){if(t-r.t>0.6)continue;if(Math.abs(x-r.x)<r.w/2+30*K&&Math.abs(y-r.y)<r.h/2+30*K)return true}
+  return false;
+}
+
 // Use a fresh AI sighting: start or correct the tracker with it
 function useAI(t){
   const d=ai.det;if(!d||!ai.on)return;ai.det=null;
