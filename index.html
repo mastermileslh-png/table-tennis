@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ping pong ball tracker</title>
+<meta name="claude:search" content="A table tennis ball tracker that works from the phone's live camera or a video you load. Tap the ball to pick its colour, then watch it get followed with a trail, with every bounce marked as a dot and counted for the left or right side of the net. A table tennis scoreboard turns bounces into points to 11 with serve changes, undo and test buttons. Dark table-blue look with an orange ball accent, like a sports replay overlay.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef3fb,#0b1730);--panel:light-dark(#ffffff,#13244a);--ink:light-dark(#0b1730,#eef3fb);--mut:light-dark(#4a5a78,#9fb0d3);--acc:#ff7a1a;--line:light-dark(#c9d5ea,#24396b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Barlow Condensed",sans-serif;line-height:1.05;margin:0}
+button,label.btn{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--acc);color:#1a0b00;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button.sec{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:16px 16px 8px;max-width:1000px;margin:auto}
+header h1{font-size:36px}
+header p{margin:4px 0 0;color:var(--mut)}
+</style>
+<header>
+<h1>Ball tracker test</h1>
+<p>Load a video of a rally, tap the ball to teach it the colour, then press play.</p>
+</header>
+
+<style>
+main{max-width:1000px;margin:auto;padding:0 16px 32px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center}
+#view{width:100%;height:100%;object-fit:contain;display:block;touch-action:manipulation}
+#empty{position:absolute;inset:0;display:grid;place-items:center;color:#9fb0d3;text-align:center;padding:16px;pointer-events:none}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px}
+.stat b{display:block;font:700 30px "Barlow Condensed",sans-serif}
+.stat span{color:var(--mut);font-size:14px}
+.ctl{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px}
+.ctl label{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3em;align-items:center;gap:8px;font-size:15px}
+.ctl input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.chk{display:flex!important;gap:8px}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+#swatch{display:inline-block;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);vertical-align:middle}
+.tips{margin-top:16px;color:var(--mut);font-size:15px}
+.tips h2{font-size:24px;color:var(--ink);margin-bottom:6px}
+.tips li{margin-bottom:4px}
+</style>
+<main>
+<div class="bar">
+<button id="cam">Start camera</button>
+<label class="btn" style="background:var(--panel);color:var(--ink);border:1px solid var(--line)">Load video<input id="file" type="file" accept="video/*" hidden></label>
+<button id="play" class="sec" disabled>Play</button>
+<button id="reset" class="sec">Reset counts</button>
+</div>
+<div class="stage">
+<canvas id="view" width="960" height="540"></canvas>
+<div id="empty">Prop your phone up side-on to the table and tap “Start camera”. Or load a recorded video to test.</div>
+</div>
+<style>
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:12px 0 0}
+.pl{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+.pl h2{font-size:20px;color:var(--mut)}
+.pl .sc{font:700 72px/1 "Barlow Condensed",sans-serif;margin:4px 0}
+.pl.L .sc{color:#22b864}.pl.R .sc{color:#2f8fea}
+.pl .srv{font-size:14px;font-weight:600;color:var(--acc);min-height:21px}
+.pl .row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.pl.win{outline:3px solid var(--acc)}
+#why{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-weight:600}
+#log{margin:6px 0 0;padding-left:20px;color:var(--mut);font-size:14px}
+.sim{margin-top:8px}
+.sim span{align-self:center;color:var(--mut);font-size:14px}
+</style>
+<div class="board">
+<div class="pl L" id="pL"><h2>Left player</h2><div class="sc" id="gL">0</div><div class="srv" id="vL"></div><div class="row"><button class="sec" data-pt="L">+1</button></div></div>
+<div class="pl R" id="pR"><h2>Right player</h2><div class="sc" id="gR">0</div><div class="srv" id="vR"></div><div class="row"><button class="sec" data-pt="R">+1</button></div></div>
+</div>
+<div id="why">Waiting for the first serve.</div>
+<ol id="log" reversed></ol>
+<div class="bar">
+<button class="sec" id="undo">Undo point</button>
+<button class="sec" id="newg">New game</button>
+<button class="sec" id="swap">Swap first server</button>
+</div>
+<div class="bar sim">
+<span>Test without video:</span>
+<button class="sec" data-sim="L">Bounce left</button>
+<button class="sec" data-sim="R">Bounce right</button>
+<button class="sec" data-sim="lost">Ball lost</button>
+</div>
+<div class="stats">
+<div class="stat"><b id="sL">0</b><span>Left bounces</span></div>
+<div class="stat"><b id="sR">0</b><span>Right bounces</span></div>
+<div class="stat"><b id="sSeen">–</b><span>Ball seen</span></div>
+<div class="stat"><b id="sFps">0</b><span>Frames/sec</span></div>
+</div>
+<div class="ctl">
+<div>Ball colour <span id="swatch"></span> <span style="color:var(--mut)">— pause and tap the ball to set it</span></div>
+<label>Colour match<input id="tol" type="range" min="20" max="160" value="70"><output id="tolO">70</output></label>
+<label>Net position<input id="net" type="range" min="10" max="90" value="50"><output id="netO">50%</output></label>
+<label>Table line<input id="tab" type="range" min="0" max="100" value="0"><output id="tabO">off</output></label>
+<label>Playback speed<input id="spd" type="range" min="0.1" max="1" step="0.05" value="1"><output id="spdO">1×</output></label>
+<label class="chk"><input id="mot" type="checkbox" checked>Only track moving things (ignores white lines and walls)</label>
+<label class="chk"><input id="say" type="checkbox" checked>Say the score out loud after each point</label>
+</div>
+<div class="tips">
+<h2>Getting a good result</h2>
+<ul>
+<li>Film side-on with the phone still (lean it on something), so both halves of the table are in shot.</li>
+<li>Use your camera's slow-motion mode. Normal video is too blurry for a ball this fast.</li>
+<li>Pause on a frame where the ball is clear, tap it, then play.</li>
+<li>Drag “Net position” onto the net, and “Table line” onto the table surface so only real table bounces count.</li>
+<li>If it grabs the wrong things, lower “Colour match”. If it loses the ball, raise it.</li>
+</ul>
+</div>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const video=document.createElement('video');
+video.muted=true;video.playsInline=true;video.loop=true;
+const view=$('view'),vx=view.getContext('2d');
+const proc=document.createElement('canvas'),px=proc.getContext('2d',{willReadFrequently:true});
+const PW=320;let PH=180;
+let target=[255,122,26],prevGray=null,lastImg=null;
+let track=[],bounces=[],counts={L:0,R:0},lastBounceT=-1;
+let frames=0,fpsT=performance.now(),loaded=false;
+
+const set={tol:70,net:.5,tab:0,mot:true};
+function bindRange(id,out,fn){const e=$(id);const u=()=>{$(out).textContent=fn(+e.value)};e.addEventListener('input',u);u()}
+bindRange('tol','tolO',v=>(set.tol=v,v));
+bindRange('net','netO',v=>(set.net=v/100,v+'%'));
+bindRange('tab','tabO',v=>(set.tab=v/100,v?v+'%':'off'));
+bindRange('spd','spdO',v=>(video.playbackRate=v,v+'×'));
+$('mot').addEventListener('change',e=>set.mot=e.target.checked);
+function paintSwatch(){$('swatch').style.background=`rgb(${target})`}
+paintSwatch();
+
+let live=false,stream=null,wake=null;
+function sizeTo(){
+  const ar=video.videoWidth/video.videoHeight||16/9;
+  PH=Math.round(PW/ar);proc.width=PW;proc.height=PH;
+  view.width=Math.min(960,video.videoWidth||960);view.height=Math.round(view.width/ar);
+  $('empty').style.display='none';loaded=true;resetAll();
+}
+function stopCam(){
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=null;live=false;$('cam').textContent='Start camera';
+  try{wake&&wake.release()}catch(e){}wake=null;
+}
+$('cam').addEventListener('click',async()=>{
+  if(live){stopCam();return}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
+  }catch(err){
+    $('empty').style.display='grid';
+    $('empty').textContent='The camera is blocked here. Open this page from its own web address (like GitHub Pages) in Chrome and allow camera access.';
+    return;
+  }
+  video.removeAttribute('src');video.srcObject=stream;live=true;
+  $('cam').textContent='Stop camera';$('play').disabled=true;$('play').textContent='Play';
+  video.onloadedmetadata=()=>{sizeTo();video.play().catch(()=>{})};
+  try{wake=await navigator.wakeLock.request('screen')}catch(e){} // keep the screen on
+});
+document.addEventListener('visibilitychange',async()=>{
+  if(live&&document.visibilityState==='visible'){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
+});
+$('file').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  stopCam();video.srcObject=null;
+  video.src=URL.createObjectURL(f);
+  video.onloadedmetadata=()=>{
+    sizeTo();$('play').disabled=false;video.currentTime=0;
+    video.playbackRate=+$('spd').value;
+  };
+});
+$('play').addEventListener('click',()=>{
+  if(video.paused){video.play().catch(()=>{});$('play').textContent='Pause'}
+  else{video.pause();$('play').textContent='Play'}
+});
+$('reset').addEventListener('click',resetAll);
+function resetAll(){track=[];bounces=[];counts={L:0,R:0};prevGray=null;lastBounceT=-1;updateStats(false)}
+
+view.addEventListener('click',e=>{
+  if(!lastImg)return;
+  const r=view.getBoundingClientRect();
+  // account for object-fit: contain letterboxing
+  const s=Math.min(r.width/view.width,r.height/view.height);
+  const ox=(r.width-view.width*s)/2,oy=(r.height-view.height*s)/2;
+  const cx=(e.clientX-r.left-ox)/s/view.width,cy=(e.clientY-r.top-oy)/s/view.height;
+  if(cx<0||cx>1||cy<0||cy>1)return;
+  const x=Math.round(cx*PW),y=Math.round(cy*PH),d=lastImg.data;
+  let s3=[0,0,0],n=0;
+  for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+    const xx=x+i,yy=y+j;if(xx<0||yy<0||xx>=PW||yy>=PH)continue;
+    const k=(yy*PW+xx)*4;s3[0]+=d[k];s3[1]+=d[k+1];s3[2]+=d[k+2];n++;
+  }
+  target=s3.map(v=>Math.round(v/n));paintSwatch();
+});
+
+function findBall(img,t){
+  const d=img.data,N=PW*PH,mask=new Uint8Array(N),gray=new Uint8Array(N);
+  const tol2=set.tol*set.tol,[tr,tg,tb]=target;
+  for(let p=0,k=0;p<N;p++,k+=4){
+    const r=d[k],g=d[k+1],b=d[k+2];
+    gray[p]=(r*3+g*6+b)/10;
+    const dr=r-tr,dg=g-tg,db=b-tb;
+    if(dr*dr+dg*dg+db*db<tol2){
+      if(!set.mot||!prevGray||Math.abs(gray[p]-prevGray[p])>16)mask[p]=1;
+    }
+  }
+  prevGray=gray;
+  // connected blobs
+  const blobs=[],stack=[];
+  for(let p=0;p<N;p++){
+    if(mask[p]!==1)continue;
+    let sx=0,sy=0,c=0;mask[p]=2;stack.push(p);
+    while(stack.length){
+      const q=stack.pop(),x=q%PW,y=(q/PW)|0;sx+=x;sy+=y;c++;
+      if(x>0&&mask[q-1]===1){mask[q-1]=2;stack.push(q-1)}
+      if(x<PW-1&&mask[q+1]===1){mask[q+1]=2;stack.push(q+1)}
+      if(y>0&&mask[q-PW]===1){mask[q-PW]=2;stack.push(q-PW)}
+      if(y<PH-1&&mask[q+PW]===1){mask[q+PW]=2;stack.push(q+PW)}
+    }
+    if(c>=2&&c<=500)blobs.push({x:sx/c,y:sy/c,n:c});
+  }
+  if(!blobs.length)return null;
+  const last=track[track.length-1];
+  if(last&&t-last.t<0.25){
+    let best=null,bd=1e9;
+    for(const b of blobs){const dd=Math.hypot(b.x-last.x,b.y-last.y);if(dd<bd){bd=dd;best=b}}
+    if(bd<90)return best;
+  }
+  return blobs.reduce((a,b)=>b.n>a.n?b:a);
+}
+
+function checkBounce(){
+  const n=track.length;if(n<3)return;
+  const [a,b,c]=track.slice(-3);
+  if(b.t-a.t>0.15||c.t-b.t>0.15||b.t===a.t||c.t===b.t)return;
+  const v1=(b.y-a.y)/(b.t-a.t),v2=(c.y-b.y)/(c.t-b.t); // +down
+  if(v1>30&&v2<-30&&b.t-lastBounceT>0.12){
+    if(set.tab&&b.y<set.tab*PH-10)return; // above the table surface: not a table bounce
+    lastBounceT=b.t;
+    const side=b.x<set.net*PW?'L':'R';
+    counts[side]++;bounces.push({x:b.x,y:b.y,side,t:b.t});
+    if(bounces.length>40)bounces.shift();
+    onBounce(side,b.t);
+  }
+}
+
+// ---------- Scoring engine ----------
+const other=s=>s==='L'?'R':'L';
+const name=s=>s==='L'?'Left':'Right';
+let game={L:0,R:0,first:'L',server:'L',over:false,log:[],why:'Waiting for the first serve.'};
+let hist=[];
+let rally={seq:[],cool:-1};
+
+function serverFor(g){
+  const tot=g.L+g.R;
+  if(g.L>=10&&g.R>=10)return (tot-20)%2===0?g.first:other(g.first); // deuce: swap every point
+  return Math.floor(tot/2)%2===0?g.first:other(g.first);              // otherwise every 2 points
+}
+function award(side,why,t){
+  if(game.over)return;
+  hist.push(JSON.stringify(game));
+  game[side]++;
+  game.server=serverFor(game);
+  game.why=`Point ${name(side)}: ${why}`;
+  game.log.unshift(`${game.L}–${game.R} · ${why}`);if(game.log.length>8)game.log.pop();
+  const hi=Math.max(game.L,game.R);
+  if(hi>=11&&Math.abs(game.L-game.R)>=2){game.over=true;game.why=`${name(side)} wins the game ${game.L}–${game.R}!`}
+  rally={seq:[],cool:t==null?-1:t+1.0}; // ignore bounces for 1s while the ball is picked up
+  renderScore();
+  speak();
+}
+function speak(){
+  if(!$('say').checked||!window.speechSynthesis)return;
+  try{
+    const s=game.server,txt=game.over?game.why.replace('–',' to '):`${game[s]}, ${game[other(s)]}`; // server's score first
+    speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(txt));
+  }catch(e){}
+}
+function onBounce(side,t){
+  if(game.over||(t!=null&&t<rally.cool))return;
+  const seq=rally.seq;
+  if(!seq.length&&side!==game.server){award(side,`serve didn't bounce on ${name(game.server).toLowerCase()}'s side first`,t);return}
+  if(seq.length&&seq[seq.length-1]===side){award(other(side),`${name(side).toLowerCase()} let it bounce twice`,t);return}
+  seq.push(side);
+  game.why=seq.length===1?`${name(game.server)} serving…`:`Rally: ${seq.length} bounces`;
+  renderScore();
+}
+function onLost(t){
+  const seq=rally.seq;if(!seq.length||game.over)return;
+  const last=seq[seq.length-1];
+  award(other(last),`${name(last).toLowerCase()} didn't return it`,t);
+}
+function renderScore(){
+  for(const s of['L','R']){
+    $('g'+s).textContent=game[s];
+    $('v'+s).textContent=!game.over&&game.server===s?'● Serving':'';
+    $('p'+s).classList.toggle('win',game.over&&game[s]>game[other(s)]);
+  }
+  $('why').textContent=game.why;
+  $('log').innerHTML='';
+  for(const l of game.log){const li=document.createElement('li');li.textContent=l;$('log').append(li)}
+  window.claude?.hot?.snapshot?.(()=>({game,hist}));
+}
+document.querySelectorAll('[data-pt]').forEach(b=>b.addEventListener('click',()=>award(b.dataset.pt,'added by hand',null)));
+document.querySelectorAll('[data-sim]').forEach(b=>b.addEventListener('click',()=>{
+  const v=b.dataset.sim;if(v==='lost')onLost(null);else onBounce(v,null);
+}));
+$('undo').addEventListener('click',()=>{if(!hist.length)return;game=JSON.parse(hist.pop());game.why='Last point undone.';rally={seq:[],cool:-1};renderScore()});
+$('newg').addEventListener('click',()=>{const f=game.first;game={L:0,R:0,first:f,server:f,over:false,log:[],why:'New game. Waiting for the first serve.'};hist=[];rally={seq:[],cool:-1};renderScore()});
+$('swap').addEventListener('click',()=>{game.first=other(game.first);game.server=serverFor(game);rally={seq:[],cool:-1};renderScore()});
+const boot=d=>{if(d&&d.game){game=d.game;hist=d.hist||[]}renderScore()};
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+
+function updateStats(seen){
+  $('sL').textContent=counts.L;$('sR').textContent=counts.R;
+  $('sSeen').textContent=loaded?(seen?'Yes':'No'):'–';
+}
+
+function draw(found){
+  const W=view.width,H=view.height,sx=W/PW,sy=H/PH;
+  vx.drawImage(video,0,0,W,H);
+  // net + table lines
+  vx.lineWidth=2;vx.setLineDash([8,6]);vx.strokeStyle='rgba(255,255,255,.7)';
+  vx.beginPath();vx.moveTo(set.net*W,0);vx.lineTo(set.net*W,H);vx.stroke();
+  if(set.tab){vx.strokeStyle='rgba(120,190,255,.8)';vx.beginPath();vx.moveTo(0,set.tab*H);vx.lineTo(W,set.tab*H);vx.stroke()}
+  vx.setLineDash([]);
+  // trail
+  const recent=track.slice(-25);
+  for(let i=1;i<recent.length;i++){
+    const p=recent[i-1],q=recent[i];if(q.t-p.t>0.2)continue;
+    vx.strokeStyle=`rgba(255,122,26,${i/recent.length})`;vx.lineWidth=4;
+    vx.beginPath();vx.moveTo(p.x*sx,p.y*sy);vx.lineTo(q.x*sx,q.y*sy);vx.stroke();
+  }
+  // bounces
+  for(const b of bounces){
+    vx.fillStyle=b.side==='L'?'#41d17a':'#4aa8ff';
+    vx.beginPath();vx.arc(b.x*sx,b.y*sy,8,0,7);vx.fill();
+    vx.strokeStyle='#fff';vx.lineWidth=2;vx.stroke();
+  }
+  if(found){
+    vx.strokeStyle='#ff7a1a';vx.lineWidth=3;
+    vx.beginPath();vx.arc(found.x*sx,found.y*sy,14,0,7);vx.stroke();
+  }
+  // labels
+  vx.font='bold 20px Barlow, sans-serif';vx.fillStyle='rgba(0,0,0,.55)';
+  vx.fillRect(8,8,64,30);vx.fillRect(W-72,8,64,30);
+  vx.fillStyle='#41d17a';vx.fillText('L '+counts.L,16,30);
+  vx.fillStyle='#4aa8ff';vx.fillText('R '+counts.R,W-64,30);
+}
+
+let lastT=-1,lastSeenT=0;
+const hasVFC='requestVideoFrameCallback' in HTMLVideoElement.prototype;
+// With frame callbacks, only process real new camera/video frames
+let gen=0;
+if(hasVFC){
+  video.addEventListener('loadedmetadata',()=>{
+    const my=++gen; // one frame-callback chain per source
+    const onFrame=(now,meta)=>{
+      if(my!==gen)return;
+      const t=live?now/1000:meta.mediaTime;
+      if(loaded&&!video.paused&&t!==lastT)processFrame(t);
+      video.requestVideoFrameCallback(onFrame);
+    };
+    video.requestVideoFrameCallback(onFrame);
+  });
+}
+function processFrame(t){
+    if(t<lastT-0.05){track=[];prevGray=null;rally={seq:[],cool:-1};lastSeenT=t} // looped
+    px.drawImage(video,0,0,PW,PH);
+    lastImg=px.getImageData(0,0,PW,PH);
+    const found=findBall(lastImg,t);
+    if(found){lastSeenT=t;track.push({x:found.x,y:found.y,t});if(track.length>200)track.shift();checkBounce()}
+    else if(rally.seq.length&&t-lastSeenT>0.7)onLost(t);
+    frames++;lastT=t;
+    draw(found);updateStats(!!found);
+}
+function tick(){
+  if(loaded&&video.readyState>=2&&(video.paused||!hasVFC)){
+    const t=live?performance.now()/1000:video.currentTime;
+    if(t<lastT-0.05){track=[];prevGray=null;rally={seq:[],cool:-1};lastSeenT=t} // looped
+    px.drawImage(video,0,0,PW,PH);
+    lastImg=px.getImageData(0,0,PW,PH);
+    let found=null;
+    if(t!==lastT&&!video.paused){
+      found=findBall(lastImg,t);
+      if(found){lastSeenT=t;track.push({x:found.x,y:found.y,t});if(track.length>200)track.shift();checkBounce()}
+      else if(rally.seq.length&&t-lastSeenT>0.7)onLost(t); // ball gone for 0.7s ends the rally
+      frames++;
+    }else if(video.paused){
+      const last=track[track.length-1];if(last&&Math.abs(last.t-t)<0.02)found=last;
+    }
+    lastT=t;
+    draw(found);updateStats(!!found);
+  }
+  const now=performance.now();
+  if(now-fpsT>1000){$('sFps').textContent=frames;frames=0;fpsT=now}
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
