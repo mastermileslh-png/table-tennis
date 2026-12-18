@@ -82,7 +82,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 <canvas id="view" width="960" height="540"></canvas>
 <div id="empty">Prop your phone up side-on to the table, level with the net, and tap “Start camera”. Or load a recorded video.</div>
 </div>
-<div id="tstat">Table: not looked for yet.</div>
+<div class="bar" style="align-items:center"><span id="tstat" style="font-weight:600;flex:1 1 220px">Table: not looked for yet.</span><button class="sec" id="tapT">Tap the table</button></div>
 
 <div class="board">
 <div class="pl L" id="pL"><h2>Left player</h2><div class="sc" id="gL">0</div><div class="srv" id="vL"></div><button class="sec" data-pt="L">+1</button></div>
@@ -127,7 +127,7 @@ summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:p
 <ul>
 <li>Side-on, level with the net, with the whole table in shot and the phone held completely still.</li>
 <li>Bright, even light. Avoid a window or white wall right behind the table.</li>
-<li>When the table is found it gets a blue outline. If it isn't found, open “Manual adjust”.</li>
+<li>When the table is found it gets a blue outline. If it isn't found, just tap the table in the video.</li>
 <li>An orange ring means the ball is locked on. A dashed ring means it's guessing where the ball went.</li>
 </ul>
 </div>
@@ -223,10 +223,17 @@ view.addEventListener('click',e=>{
   const ox=(r.width-view.width*s)/2,oy=(r.height-view.height*s)/2;
   const cx=(e.clientX-r.left-ox)/s/view.width,cy=(e.clientY-r.top-oy)/s/view.height;
   if(cx<0||cx>1||cy<0||cy>1)return;
-  const x=Math.round(cx*PW),y=Math.round(cy*PH),d=lastImg.data;let s3=[0,0,0],n=0;
+  const x=Math.min(PW-1,Math.round(cx*PW)),y=Math.min(PH-1,Math.round(cy*PH)),d=lastImg.data;
+  if(tapTable||!S.table){ // tapping the table
+    tapTable=false;tableSearch=false;
+    if(tableFromTap(lastImg,x,y))$('tstat').textContent='Table: found ✓ (from your tap)';
+    else $('tstat').textContent='Table: couldn’t work it out from there. Try tapping the middle of the table top.';
+    return;
+  }
+  if(S.ball!=='tap')return;
+  let s3=[0,0,0],n=0;
   for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const xx=x+i,yy=y+j;if(xx<0||yy<0||xx>=PW||yy>=PH)continue;const k=(yy*PW+xx)*4;s3[0]+=d[k];s3[1]+=d[k+1];s3[2]+=d[k+2];n++}
   S.target=s3.map(v=>Math.round(v/n));S.picked=true;paintSwatch();
-  document.querySelectorAll('[data-ball]').forEach(x=>x.classList.toggle('on',x.dataset.ball==='tap'));S.ball='tap';
   game.why='Ball colour set.';renderScore();
 });
 
@@ -256,22 +263,25 @@ function findTable(img){
     const mask=new Uint8Array(N);
     for(let p=0,k=0;p<N;p++,k+=4){
       const r=d[k],g=d[k+1],b=d[k+2];
-      if(kind==='blue'?(b>55&&b>r+20&&b>=g-5):(g>45&&g>r+12&&g>b+5&&r+g+b<520))mask[p]=1;
+      if(kind==='blue'?(b>35&&b>r+12&&b>=g-12):(g>35&&g>r+8&&g>b-5&&r+g+b<540))mask[p]=1;
     }
     for(const c of components(mask,N*0.01)){
       const w=c.x1-c.x0+1,h=c.y1-c.y0+1;
-      if(w<PW*0.35||w/h<1.6)continue;            // a table is wide and flat, walls aren't
+      if(w<PW*0.25||w/h<1.2)continue;            // a table is wide and flat, walls aren't
       const score=c.c*(w/PW);
       if(!best||score>best.score)best={...c,score};
     }
   }
   if(!best)return false;
-  // Rows that are mostly table give the surface height; columns give the two ends
+  return applyTable(best.pts);
+}
+// Rows that are mostly table give the surface height; columns give the two ends
+function applyTable(pts){
   const rows=new Uint32Array(PH),cols=new Uint32Array(PW);
-  for(const q of best.pts)rows[(q/PW)|0]++;
+  for(const q of pts)rows[(q/PW)|0]++;
   const rmax=Math.max(...rows);let top=-1,bot=-1;
   for(let y=0;y<PH;y++)if(rows[y]>rmax*0.35){if(top<0)top=y;bot=y}
-  for(const q of best.pts){const y=(q/PW)|0;if(y>=top&&y<=bot)cols[q%PW]++}
+  for(const q of pts){const y=(q/PW)|0;if(y>=top&&y<=bot)cols[q%PW]++}
   const cmax=Math.max(...cols);let x0=-1,x1=-1;
   for(let x=0;x<PW;x++)if(cols[x]>cmax*0.2){if(x0<0)x0=x;x1=x}
   if(top<0||x0<0)return false;
@@ -280,6 +290,29 @@ function findTable(img){
   $('tab').value=Math.round(S.top*100);$('tabO').textContent=$('tab').value+'%';
   return true;
 }
+// Backup: you tap the table, it spreads out over everything the same colour (allowing for shadows)
+function tableFromTap(img,x,y){
+  const d=img.data,k0=(y*PW+x)*4;
+  let sr=0,sg=0,sb=0,n=0;
+  for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const xx=x+i,yy=y+j;if(xx<0||yy<0||xx>=PW||yy>=PH)continue;const k=(yy*PW+xx)*4;sr+=d[k];sg+=d[k+1];sb+=d[k+2];n++}
+  sr/=n;sg/=n;sb/=n;const ss=sr+sg+sb+1,cr=sr/ss,cg=sg/ss;
+  const seed=y*PW+x;
+  for(const tol of[0.06,0.04,0.025,0.015]){ // start loose; tighten if it spills into the background
+    const mask=new Uint8Array(N);
+    for(let p=0,k=0;p<N;p++,k+=4){
+      const r=d[k],g=d[k+1],b=d[k+2],sum=r+g+b+1;
+      if(Math.abs(r/sum-cr)<tol&&Math.abs(g/sum-cg)<tol&&sum>ss*0.45&&sum<ss*1.9)mask[p]=1;
+    }
+    mask[seed]=1;
+    const comp=components(mask,1).find(c=>c.pts.includes(seed));
+    if(!comp||comp.c<N*0.004)return false;
+    const w=comp.x1-comp.x0+1,h=comp.y1-comp.y0+1;
+    if(comp.c<N*0.45&&w/h>=1)return applyTable(comp.pts);
+  }
+  return false;
+}
+let tapTable=false;
+$('tapT').addEventListener('click',()=>{tapTable=true;$('tstat').textContent='Table: tap anywhere on the table in the video.'});
 $('findT').addEventListener('click',()=>{S.manual=false;S.table=false;tableSearch=true;tableAt=0;$('tstat').textContent='Table: looking…'});
 
 // ---------- ball finding ----------
@@ -433,7 +466,7 @@ function processFrame(t){
   if(tableSearch&&!S.manual&&t-tableAt>1){   // look for the table every second until found
     tableAt=t;
     if(findTable(lastImg)){tableSearch=false;$('tstat').textContent='Table: found ✓'}
-    else $('tstat').textContent='Table: not found yet. Get the whole table in shot, or set it in “Manual adjust”.';
+    else $('tstat').textContent='Table: not found yet. Tap on the table in the video to show it.';
   }
   const cands=findCandidates(lastImg)||[];
   const hit=trackStep(cands,t);
