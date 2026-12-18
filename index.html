@@ -27,7 +27,7 @@ header p{margin:4px 0 0;color:var(--mut)}
 </style>
 <header>
 <h1>Ball tracker test</h1>
-<p>Load a video of a rally, tap the ball to teach it the colour, then press play.</p>
+<p>Start the camera, hold the ball up still and tap it on screen, then tap “Start scoring”.</p>
 </header>
 
 <style>
@@ -82,6 +82,7 @@ main{max-width:1000px;margin:auto;padding:0 16px 32px}
 <div id="why">Waiting for the first serve.</div>
 <ol id="log" reversed></ol>
 <div class="bar">
+<button id="arm">Start scoring</button>
 <button class="sec" id="undo">Undo point</button>
 <button class="sec" id="newg">New game</button>
 <button class="sec" id="swap">Swap first server</button>
@@ -99,7 +100,7 @@ main{max-width:1000px;margin:auto;padding:0 16px 32px}
 <div class="stat"><b id="sFps">0</b><span>Frames/sec</span></div>
 </div>
 <div class="ctl">
-<div>Ball colour <span id="swatch"></span> <span style="color:var(--mut)">— pause and tap the ball to set it</span></div>
+<div>Ball colour <span id="swatch"></span> <span style="color:var(--mut)">— hold the ball still in view and tap it</span></div>
 <label>Colour match<input id="tol" type="range" min="20" max="160" value="70"><output id="tolO">70</output></label>
 <label>Net position<input id="net" type="range" min="10" max="90" value="50"><output id="netO">50%</output></label>
 <label>Table line<input id="tab" type="range" min="0" max="100" value="0"><output id="tabO">off</output></label>
@@ -127,7 +128,7 @@ video.muted=true;video.playsInline=true;video.loop=true;
 const view=$('view'),vx=view.getContext('2d');
 const proc=document.createElement('canvas'),px=proc.getContext('2d',{willReadFrequently:true});
 const PW=320;let PH=180;
-let target=[255,122,26],prevGray=null,lastImg=null;
+let target=[255,122,26],prevGray=null,lastImg=null,picked=false;
 let track=[],bounces=[],counts={L:0,R:0},lastBounceT=-1;
 let frames=0,fpsT=performance.now(),loaded=false;
 
@@ -200,34 +201,44 @@ view.addEventListener('click',e=>{
     const xx=x+i,yy=y+j;if(xx<0||yy<0||xx>=PW||yy>=PH)continue;
     const k=(yy*PW+xx)*4;s3[0]+=d[k];s3[1]+=d[k+1];s3[2]+=d[k+2];n++;
   }
-  target=s3.map(v=>Math.round(v/n));paintSwatch();
+  target=s3.map(v=>Math.round(v/n));paintSwatch();picked=true;
 });
 
 function findBall(img,t){
   const d=img.data,N=PW*PH,mask=new Uint8Array(N),gray=new Uint8Array(N);
   const tol2=set.tol*set.tol,[tr,tg,tb]=target;
+  let changed=0;
   for(let p=0,k=0;p<N;p++,k+=4){
     const r=d[k],g=d[k+1],b=d[k+2];
     gray[p]=(r*3+g*6+b)/10;
+    const moved=prevGray&&Math.abs(gray[p]-prevGray[p])>16;
+    if(moved)changed++;
     const dr=r-tr,dg=g-tg,db=b-tb;
     if(dr*dr+dg*dg+db*db<tol2){
-      if(!set.mot||!prevGray||Math.abs(gray[p]-prevGray[p])>16)mask[p]=1;
+      if(!set.mot||!prevGray||moved)mask[p]=1;
     }
   }
+  const hadPrev=!!prevGray;
   prevGray=gray;
+  // Camera shaking or adjusting brightness: lots of the picture changed at once, so don't trust this frame
+  if(set.mot&&hadPrev&&changed>N*0.06)return null;
   // connected blobs
   const blobs=[],stack=[];
   for(let p=0;p<N;p++){
     if(mask[p]!==1)continue;
-    let sx=0,sy=0,c=0;mask[p]=2;stack.push(p);
+    let sx=0,sy=0,c=0,x0=PW,x1=0,y0=PH,y1=0;mask[p]=2;stack.push(p);
     while(stack.length){
       const q=stack.pop(),x=q%PW,y=(q/PW)|0;sx+=x;sy+=y;c++;
+      if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
       if(x>0&&mask[q-1]===1){mask[q-1]=2;stack.push(q-1)}
       if(x<PW-1&&mask[q+1]===1){mask[q+1]=2;stack.push(q+1)}
       if(y>0&&mask[q-PW]===1){mask[q-PW]=2;stack.push(q-PW)}
       if(y<PH-1&&mask[q+PW]===1){mask[q+PW]=2;stack.push(q+PW)}
     }
-    if(c>=2&&c<=500)blobs.push({x:sx/c,y:sy/c,n:c});
+    // Ball-shaped only: small, roughly round (allowing some motion blur), mostly filled in
+    const w=x1-x0+1,h=y1-y0+1;
+    if(c>=2&&c<=150&&w<=20&&h<=20&&Math.max(w,h)/Math.min(w,h)<=3&&c/(w*h)>=0.3)
+      blobs.push({x:sx/c,y:sy/c,n:c});
   }
   if(!blobs.length)return null;
   const last=track[track.length-1];
@@ -240,12 +251,15 @@ function findBall(img,t){
 }
 
 function checkBounce(){
-  const n=track.length;if(n<3)return;
-  const [a,b,c]=track.slice(-3);
-  if(b.t-a.t>0.15||c.t-b.t>0.15||b.t===a.t||c.t===b.t)return;
-  const v1=(b.y-a.y)/(b.t-a.t),v2=(c.y-b.y)/(c.t-b.t); // +down
-  if(v1>30&&v2<-30&&b.t-lastBounceT>0.12){
-    if(set.tab&&b.y<set.tab*PH-10)return; // above the table surface: not a table bounce
+  const n=track.length;if(n<4)return;
+  const [z,a,b,c]=track.slice(-4);
+  // need 4 detections in a row, close together in time (a real flight, not random flickers)
+  if(a.t-z.t>0.1||b.t-a.t>0.1||c.t-b.t>0.1||a.t===z.t||b.t===a.t||c.t===b.t)return;
+  const v0=(a.y-z.y)/(a.t-z.t),v1=(b.y-a.y)/(b.t-a.t),v2=(c.y-b.y)/(c.t-b.t); // +down
+  const vx=Math.abs(c.x-z.x)/(c.t-z.t);
+  // falling for 2 steps, then rising clearly, while travelling sideways
+  if(v0>40&&v1>60&&v2<-60&&vx>30&&b.t-lastBounceT>0.15){
+    if(set.tab&&Math.abs(b.y-set.tab*PH)>PH*0.12)return; // not near the table surface
     lastBounceT=b.t;
     const side=b.x<set.net*PW?'L':'R';
     counts[side]++;bounces.push({x:b.x,y:b.y,side,t:b.t});
@@ -286,7 +300,16 @@ function speak(){
     speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(txt));
   }catch(e){}
 }
+let armed=false;
+function setArmed(on){
+  armed=on;rally={seq:[],cool:-1};
+  $('arm').textContent=on?'Pause scoring':'Start scoring';
+  $('arm').classList.toggle('sec',on);
+  game.why=on?`Scoring on. ${name(game.server)} to serve.`:'Scoring paused. Set up, tap the ball, then tap “Start scoring”.';
+  renderScore();
+}
 function onBounce(side,t){
+  if(t!=null&&!armed)return; // real bounces only count once scoring is on (test buttons always work)
   if(game.over||(t!=null&&t<rally.cool))return;
   const seq=rally.seq;
   if(!seq.length&&side!==game.server){award(side,`serve didn't bounce on ${name(game.server).toLowerCase()}'s side first`,t);return}
@@ -297,6 +320,7 @@ function onBounce(side,t){
 }
 function onLost(t){
   const seq=rally.seq;if(!seq.length||game.over)return;
+  if(t!=null&&seq.length<2){rally={seq:[],cool:-1};game.why='Lost the ball, no point given.';renderScore();return} // one stray bounce isn't enough to award a point
   const last=seq[seq.length-1];
   award(other(last),`${name(last).toLowerCase()} didn't return it`,t);
 }
@@ -318,7 +342,11 @@ document.querySelectorAll('[data-sim]').forEach(b=>b.addEventListener('click',()
 $('undo').addEventListener('click',()=>{if(!hist.length)return;game=JSON.parse(hist.pop());game.why='Last point undone.';rally={seq:[],cool:-1};renderScore()});
 $('newg').addEventListener('click',()=>{const f=game.first;game={L:0,R:0,first:f,server:f,over:false,log:[],why:'New game. Waiting for the first serve.'};hist=[];rally={seq:[],cool:-1};renderScore()});
 $('swap').addEventListener('click',()=>{game.first=other(game.first);game.server=serverFor(game);rally={seq:[],cool:-1};renderScore()});
-const boot=d=>{if(d&&d.game){game=d.game;hist=d.hist||[]}renderScore()};
+$('arm').addEventListener('click',()=>{
+  if(!armed&&!picked){game.why='First tap the ball on the video so it knows what colour to look for.';renderScore();return}
+  setArmed(!armed);
+});
+const boot=d=>{if(d&&d.game){game=d.game;hist=d.hist||[]}setArmed(false)};
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 
 function updateStats(seen){
