@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ping pong ball tracker</title>
+<title>Table tennis scorer</title>
 <meta name="claude:search" content="A table tennis scorer that uses the phone's live camera, or a loaded video, to find the table automatically, follow the ball and mark every bounce. A scoreboard turns bounces into points to 11 with serve changes, spoken scores, undo and test buttons. Dark table-blue look with an orange ball accent, like a sports replay overlay.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%23ff7a1a%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,6 +12,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#eef3fb,#0b1730);--panel:light-dark(#ffffff,#13244a);--ink:light-dark(#0b1730,#eef3fb);--mut:light-dark(#4a5a78,#9fb0d3);--acc:#ff7a1a;--line:light-dark(#c9d5ea,#24396b)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
 h1,h2{font-family:"Barlow Condensed",sans-serif;line-height:1.05;margin:0}
 button,label.btn{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:0;background:var(--acc);color:#1a0b00;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
@@ -23,35 +24,44 @@ button:focus-visible,label.btn:focus-within,input:focus-visible,summary:focus-vi
 </head>
 <body>
 <style>
-header{padding:16px 16px 8px;max-width:1000px;margin:auto}
-header h1{font-size:36px}
-header p{margin:4px 0 0;color:var(--mut)}
+header{padding:12px 16px 6px;max-width:1100px;margin:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header h1{font-size:30px;flex:1 1 auto}
+header button{min-height:40px;padding:0 12px;font-size:15px}
 </style>
 <header>
 <h1>Table tennis scorer</h1>
+<button class="sec" id="calBtn">Calibrate</button>
+<button class="sec" id="fsBtn">Big scoreboard</button>
 </header>
 
 <style>
-main{max-width:1000px;margin:auto;padding:0 16px 32px}
+main{max-width:1100px;margin:auto;padding:0 16px 32px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
-.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;max-height:70vh;margin:auto;display:grid;place-items:center}
+.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;max-height:62vh;margin:auto;display:grid;place-items:center}
 #live{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
 #view{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;touch-action:manipulation}
 #live.mirror{transform:scaleX(-1)}
 #empty{position:absolute;inset:0;display:grid;place-items:center;color:#9fb0d3;text-align:center;padding:16px;pointer-events:none}
-.status{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 2px 0;font-size:14px;color:var(--mut)}
-.status b{color:var(--ink);font-weight:600}
-.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:12px 0 0}
-.pl{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}
-.pl h2{font-size:18px;color:var(--mut)}
-.pl .sc{font:700 76px/1 "Barlow Condensed",sans-serif;margin:2px 0}
+#tapHint{position:absolute;left:8px;right:8px;bottom:8px;background:rgba(0,0,0,.75);color:#fff;border-radius:10px;padding:8px 10px;font-weight:600;text-align:center}
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0 0}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px;font-size:13px;color:var(--mut);line-height:1.25}
+.chip b{display:block;color:var(--ink);font-size:15px}
+.chip.good b{color:#22b864}.chip.bad b{color:#e5484d}.chip.warn b{color:#e2a400}
+#readyChip{grid-column:1/-1;text-align:center}#readyChip b{font-size:17px}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:10px 0 0}
+.pl{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center;cursor:pointer;user-select:none}
+.pl:active{transform:scale(.98)}
+.pl h2{font-size:22px;color:var(--ink)}
+.pl .sc{font:700 92px/1 "Barlow Condensed",sans-serif;margin:2px 0}
 .pl.L .sc{color:#22b864}.pl.R .sc{color:#2f8fea}
 .pl .srv{font-size:14px;font-weight:600;color:var(--acc);min-height:21px}
 .pl.win{outline:3px solid var(--acc)}
+#pending{margin:10px 0 0;padding:12px;border-radius:12px;background:#fff4e5;color:#3b2300;border:2px solid var(--acc)}
+#pending b{font-size:20px;display:block}
+#pending .bar button{flex:1 1 auto;justify-content:center}
 #why{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-weight:600}
 .main3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
-.main3 button{justify-content:center;padding:0 8px}
-.pl{cursor:pointer;user-select:none}.pl:active{transform:scale(.98)}
+.main3 button{justify-content:center;padding:0 8px;min-height:52px;font-size:18px}
 .hint{margin:8px 2px 0;font-size:14px;color:var(--mut)}
 details.more{background:transparent;padding:0;border:0;margin:0}
 #voice.on{background:var(--acc);color:#1a0b00;border-color:var(--acc)}
@@ -62,21 +72,50 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 .ctl h3{margin:6px 0 0;font:600 14px Barlow,sans-serif;color:var(--mut)}
 .ctl label{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3em;align-items:center;gap:8px;font-size:15px}
 .ctl input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.ctl select{font:16px Barlow,sans-serif;min-height:40px;border-radius:8px}
+.ctl .help{margin:0;font-size:14px;color:var(--mut)}
 .chk{display:flex!important;gap:8px}
 .chk input{width:22px;height:22px;accent-color:var(--acc)}
 #swatch{display:inline-block;width:18px;height:18px;border-radius:50%;border:2px solid var(--line);vertical-align:middle}
+#dbgPanel{font:12px/1.35 ui-monospace,monospace;background:#000c;color:#e7f0ff;border-radius:10px;padding:8px;margin-top:8px;max-height:180px;overflow:auto;white-space:pre-wrap}
+/* full-screen scoreboard */
+#fs{position:fixed;inset:0;z-index:50;background:#0b1730;color:#fff;display:grid;grid-template-columns:1fr 1fr;align-items:center;text-align:center}
+#fs .n{font:700 clamp(28px,7vw,64px)/1 "Barlow Condensed",sans-serif}
+#fs .s{font:700 clamp(120px,38vw,420px)/0.9 "Barlow Condensed",sans-serif}
+#fs .L .s{color:#41d17a}#fs .R .s{color:#4aa8ff}
+#fs .dot{color:var(--acc);font-size:clamp(18px,4vw,36px);font-weight:700}
+#fs .x{position:absolute;top:10px;right:10px;background:#ffffff22;color:#fff}
+#fsPend{position:absolute;left:0;right:0;bottom:12px;font-size:22px;font-weight:700;color:#ffd08a}
+/* calibration */
+#cal{position:fixed;inset:auto 0 0 0;z-index:40;background:var(--panel);border-top:3px solid var(--acc);border-radius:16px 16px 0 0;padding:14px 16px 18px;max-height:58vh;overflow:auto;box-shadow:0 -8px 30px #0006}
+#cal h2{font-size:24px}
+#cal ol{margin:8px 0;padding-left:22px}
+#cal li{margin:4px 0;color:var(--mut)}
+#cal li.now{color:var(--ink);font-weight:600}
+#cal li.done{color:#22b864}
+#calText{margin:6px 0;font-size:16px}
+@media (orientation:landscape) and (min-width:720px){
+  main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:0 16px;align-items:start}
+  main>.stage,main>.chips{grid-column:1}
+  main>:not(.stage):not(.chips){grid-column:2}
+  .stage{max-height:78vh}
+}
 </style>
 <main>
 <div class="stage">
 <video id="live" muted playsinline></video>
 <canvas id="view" width="960" height="540"></canvas>
-<div id="empty">Prop your phone side-on to the table, level with the net, then tap Start.</div>
+<div id="empty">Prop your phone beside the table, level with the net, then tap Start.</div>
+<div id="tapHint" hidden></div>
 </div>
-<div class="status">
-<span id="tstat">Table: –</span>
-<span>Ball: <b id="sTrk">–</b></span>
-<span id="aiBadge" hidden>AI on (<b id="aiFps">0</b>/s)</span>
-<span id="aiBadge2" hidden>Rackets: <b id="aiRk">0</b></span>
+<div class="chips">
+<div class="chip" id="cTable">Table<b id="tstat">–</b></div>
+<div class="chip" id="cBall">Ball<b><span id="sTrk">–</span> <span id="sConf"></span></b></div>
+<div class="chip" id="cFps">Speed<b><span id="sFps2">0</span> fps</b></div>
+<div class="chip" id="cB">Bounces L / R<b id="sB2">0 / 0</b></div>
+<div class="chip" id="cAI">AI<b id="sAI">off</b><span id="aiBadge" hidden><span id="aiFps">0</span>/s</span><span id="aiBadge2" hidden> · rackets <span id="aiRk">0</span></span></div>
+<div class="chip" id="cLight">Light<b id="sLight">–</b></div>
+<div class="chip" id="readyChip">Ready to score?<b id="sReady">Not yet – tap Start</b></div>
 </div>
 
 <div class="main3">
@@ -89,21 +128,28 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 <div class="pl L" id="pL" data-pt="L" role="button" tabindex="0"><h2 id="nL">Left</h2><div class="sc" id="gL">0</div><div class="srv" id="vL"></div></div>
 <div class="pl R" id="pR" data-pt="R" role="button" tabindex="0"><h2 id="nR">Right</h2><div class="sc" id="gR">0</div><div class="srv" id="vR"></div></div>
 </div>
-<p class="hint">Tap a score to add a point. With Voice on, say “point left” or “point right”.</p>
+<div id="pending" hidden>
+<b id="pText">Point?</b><span id="pWhy"></span>
+<div class="bar"><button id="pYes">Yes</button><button class="sec" id="pOther">No – other player</button><button class="sec" id="pNo">No point</button></div>
+<span style="font-size:14px">Or say “yes”, “no”, or “point Steve”.</span>
+</div>
+<p class="hint">Tap a score to add a point by hand. With Voice on: “point left”, “point Steve”, “undo”, “score”.</p>
 <div id="why">Waiting.</div>
 
 <details>
 <summary>Settings</summary>
 <div class="ctl">
-<h3>Game</h3>
+<h3>Players and game</h3>
 <label style="grid-template-columns:7em minmax(0,1fr)">Left player<input id="nameL" type="text" maxlength="20" autocomplete="off" placeholder="e.g. Steve" style="font-size:16px;min-height:40px"></label>
 <label style="grid-template-columns:7em minmax(0,1fr)">Right player<input id="nameR" type="text" maxlength="20" autocomplete="off" placeholder="e.g. Lewis" style="font-size:16px;min-height:40px"></label>
 <div class="bar" style="margin:0">
-<button class="sec" id="newg">New game</button>
+<button class="sec" id="swapSides">Swap ends</button>
 <button class="sec" id="swap">Swap first server</button>
+<button class="sec" id="newg">New game</button>
 </div>
 <label class="chk"><input id="say" type="checkbox" checked>Say the score out loud</label>
-<label class="chk"><input id="strict" type="checkbox">Strict scoring (only score when every part of the rally was seen)</label>
+<label style="grid-template-columns:7em minmax(0,1fr)">When unsure<select id="unsure"><option value="ask" selected>Ask me (recommended)</option><option value="give">Give the point anyway</option><option value="skip">Give no point</option></select></label>
+<p class="help">“Sure” points are added automatically. When the app can’t tell who won (e.g. it lost sight of the ball), it asks you instead of guessing.</p>
 
 <h3>Camera and ball</h3>
 <div class="bar" style="margin:0">
@@ -112,31 +158,31 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 <div class="bar" style="margin:0">
 <button class="sec on" data-ball="white">White ball</button>
 <button class="sec" data-ball="orange">Orange ball</button>
+<button class="sec" data-ball="tap">Other colour: tap the ball <span id="swatch"></span></button>
 </div>
 
 <h3>Table</h3>
 <div class="bar" style="margin:0">
-<button class="sec" id="findT">Find table again</button>
-<button class="sec" id="tapT">Tap the table</button>
+<button class="sec" id="calT">Mark table corners</button>
+<button class="sec" id="findT">Find table automatically</button>
+<button class="sec" id="tapT">Tap the table top</button>
 </div>
+<p class="help">If the blue outline isn’t on the table, use “Mark table corners”: tap the 4 corners of the playing surface, then the net.</p>
 
-<h3>AI ball detection</h3>
+<h3>AI ball detection (optional)</h3>
 <label style="grid-template-columns:7em minmax(0,1fr)">Publishable key<input id="aiKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="rf_..." style="font-size:16px;min-height:40px"></label>
-<label style="grid-template-columns:7em minmax(0,1fr)">Model ID<input id="aiModel" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. pingpong-2/1" style="font-size:16px;min-height:40px"></label>
-<p style="margin:0;font-size:14px;color:var(--mut)">Use a model whose type is YOLOv8, YOLOv5 or Roboflow 3.0. YOLOv11 models don’t run in browsers.</p>
+<label style="grid-template-columns:7em minmax(0,1fr)">Ball model ID<input id="aiModel" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. pingpong-2/1" style="font-size:16px;min-height:40px"></label>
 <label style="grid-template-columns:7em minmax(0,1fr)">Table &amp; racket model<input id="aiModel2" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" value="tabletennistest/1" placeholder="optional, e.g. tabletennistest/1" style="font-size:16px;min-height:40px"></label>
 <div class="bar" style="margin:0;align-items:center"><button class="sec" id="aiGo">Start AI</button><span id="aiStat" style="font-size:14px;color:var(--mut)">AI off</span></div>
-<p style="margin:0;font-size:14px;color:var(--mut)">Once it's set up, AI starts by itself when you tap Start.</p>
+<p class="help">Uses Roboflow. Paste only the <b>publishable</b> key (starts rf_) – it’s designed to sit inside apps. Never paste your private API key. Model types that run in a browser: YOLOv8, YOLOv5, Roboflow 3.0 (not YOLOv11). Once set up, AI starts by itself when you tap Start. The app works without AI too.</p>
 
 <details class="more">
-<summary>More (fine-tuning and testing)</summary>
+<summary>Debugging and testing</summary>
 <div class="ctl">
+<label class="chk"><input id="dbg" type="checkbox">Debug view (ball path, prediction, bounce confidence, why points were or weren’t given)</label>
 <label>AI confidence<input id="aiConf" type="range" min="10" max="90" value="50"><output id="aiConfO">50%</output></label>
 <label>Net position<input id="net" type="range" min="10" max="90" value="50"><output id="netO">50%</output></label>
 <label>Table height<input id="tab" type="range" min="5" max="95" value="60"><output id="tabO">60%</output></label>
-<div class="bar" style="margin:0">
-<button class="sec" data-ball="tap">Tap the ball to set its colour <span id="swatch"></span></button>
-</div>
 <label>Tap colour match<input id="tol" type="range" min="20" max="160" value="70"><output id="tolO">70</output></label>
 <div class="bar" style="margin:0">
 <label class="btn sec">Load a video<input id="file" type="file" accept="video/*" hidden></label>
@@ -148,14 +194,31 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 <button class="sec" data-sim="R">Test: bounce right</button>
 <button class="sec" data-sim="lost">Test: ball lost</button>
 </div>
-<div class="status" style="margin:0"><span>Bounces <b id="sB">0 / 0</b></span><span><b id="sFps">0</b> fps</span><span>work <b id="sMs">0</b> ms/frame</span><span hidden id="sCand"></span></div>
+<div class="status" style="margin:0;display:flex;gap:12px;font-size:14px;color:var(--mut)"><span>Bounces <b id="sB">0 / 0</b></span><span><b id="sFps">0</b> fps</span><span>work <b id="sMs">0</b> ms/frame</span><span hidden id="sCand"></span></div>
 <ol id="log" reversed></ol>
 </div>
 </details>
 </div>
 </details>
+<div id="dbgPanel" hidden></div>
 <div hidden><button id="cam"></button><button id="arm"></button></div>
 </main>
+
+<div id="fs" hidden>
+<button class="x" id="fsClose">Close</button>
+<div class="L"><div class="n" id="fsNL">Left</div><div class="s" id="fsL">0</div><div class="dot" id="fsSL">● serving</div></div>
+<div class="R"><div class="n" id="fsNR">Right</div><div class="s" id="fsR">0</div><div class="dot" id="fsSR">● serving</div></div>
+<div id="fsPend"></div>
+</div>
+
+<div id="cal" hidden>
+<h2>Set up for scoring</h2>
+<ol id="calSteps">
+<li>Position the phone</li><li>Find the table</li><li>Check the net</li><li>Ball colour</li><li>See the ball</li><li>Practice bounces</li><li>Ready</li>
+</ol>
+<div id="calText"></div>
+<div class="bar" id="calBar"></div>
+</div>
 
 <script>
 {
@@ -201,6 +264,7 @@ function sizeTo(){
   $('empty').style.display='none';loaded=true;resetTracking();
   tableSearch=true;tableAt=0;if(!S.manual)S.table=false;
   $('tstat').textContent='Table: looking…';
+  if(loadCorners())tableSearch=false;  // re-use corners marked last time
 }
 function stopCam(){
   if(stream)stream.getTracks().forEach(t=>t.stop());
@@ -215,7 +279,13 @@ async function startCam(){
   }catch(err){
     stream=null;live=false;$('cam').textContent='Start camera';$('go').textContent='Start';$('go').classList.remove('sec');
     $('empty').style.display='grid';
-    $('empty').textContent='The camera is blocked here. Open this page from its own web address (your GitHub Pages link) in Chrome and allow camera access.';
+    const n=err&&err.name;
+    $('empty').textContent=
+      n==='NotAllowedError'||n==='SecurityError'?'Camera permission was refused. In Chrome tap the icon left of the web address → Permissions → Camera → Allow, then tap Start again.':
+      n==='NotFoundError'||n==='OverconstrainedError'?'No camera found (or that camera isn’t available). Try Settings → Switch camera.':
+      n==='NotReadableError'?'The camera is being used by another app. Close other camera apps and try again.':
+      !navigator.mediaDevices?'This page needs to be opened from its https web address in Chrome to use the camera.':
+      'Couldn’t start the camera ('+(err&&err.message||n||'unknown error')+').';
     return;
   }
   video.removeAttribute('src');video.srcObject=stream;live=true;
@@ -249,6 +319,7 @@ view.addEventListener('click',e=>{
   const cx=(e.clientX-r.left-ox)/s/view.width,cy=(e.clientY-r.top-oy)/s/view.height;
   if(cx<0||cx>1||cy<0||cy>1)return;
   const x=Math.min(PW-1,Math.round(cx*PW)),y=Math.min(PH-1,Math.round(cy*PH)),d=lastImg.data;
+  if(calMode){calTap(x,y);return}
   if(tapTable||!S.table){ // tapping the table
     tapTable=false;tableSearch=false;
     if(tableFromTap(lastImg,x,y))$('tstat').textContent='Table ✓';
@@ -481,7 +552,7 @@ $('findT').addEventListener('click',()=>{S.manual=false;S.table=false;tableSearc
 // the last frame, and (3) looks like the ball. For a white ball, (3) just means "brighter than what's
 // normally there", which still works when the ball is a faint blurry streak.
 // Near where the tracker expects the ball, the thresholds are lower, so it holds on to faint frames.
-let bg=null,prevGray=null,moveHist=[],moving=false,movedAt=-9,small=null;
+let meanLum=-1,bg=null,prevGray=null,moveHist=[],moving=false,movedAt=-9,small=null;
 // Has the whole picture slid sideways/up/down since last frame? (= the phone moved, even slightly)
 // Compare a quarter-size copy of this frame with the last one at small shifts; if a shifted
 // version matches clearly better than no shift, the camera moved.
@@ -506,12 +577,13 @@ function panned(gray){
 // The phone is being moved: forget the table (it's somewhere else now) and cancel the current rally
 function phoneMoved(){
   movedAt=performance.now();trk=null;tent=[];meas=[];tableCands=[];
-  if(rally&&rally.seq.length){rally={seq:[],cool:-1}}
+  if(rally&&rally.seq.length){rally=newRally()}
   if(!S.manual&&S.how!=='from your tap'){S.table=false;tableSearch=true;tableAt=-9;$('tstat').textContent='Hold the phone still…'}
 }
 function findCandidates(img,pred){
   const d=img.data,gray=new Uint8Array(N),mask=new Uint8Array(N),dbA=new Int16Array(N),mov=new Uint8Array(N);
   for(let p=0,k=0;p<N;p++,k+=4)gray[p]=(d[k]*3+d[k+1]*6+d[k+2])/10;
+  {let s2=0;for(let p=0;p<N;p+=13)s2+=gray[p];meanLum=s2/Math.ceil(N/13)}  // overall brightness, for the 'Light' check
   if(!bg){bg=Float32Array.from(gray);prevGray=gray;return null}
   // whole picture got brighter/darker (camera exposure) or most of it moved (phone knocked): relearn
   let sum=0,big=0,n=0;
@@ -570,67 +642,141 @@ function findCandidates(img,pred){
   return out;
 }
 
-// ---------- tracker ----------
-// Follows several "maybe the ball" things at once. The first one that moves like a real ball
-// (smoothly, one way, at ball speed) becomes THE ball. Then it predicts where the ball goes next,
-// keeps guessing through short gaps, and allows sharp turns only near the bats.
+// ---------- tracker (Kalman filter) ----------
+// Every "maybe the ball" thing gets a Kalman filter: position, velocity and how UNCERTAIN we are about them.
+// Gravity is built in (scaled from the table's real length of 2.74 m). A new sighting is only accepted if it
+// is statistically consistent with the prediction (Mahalanobis gate). When the ball changes direction, three
+// explanations compete: it kept flying, it bounced off the table, or a racket hit it. The best fit wins and
+// is recorded as evidence for the scoring.
 let trk=null,tent=[],meas=[],lastSeenT=-9,lastSeen={x:0,y:0,vx:0},trkId=0,lastCrossT=-9;
-let bounces=[],counts={L:0,R:0},lastBounceT=-1;
-function resetTracking(){rackets=[];aiTableHits=[];moveHist=[];moving=false;small=null;tableCands=[];learnB=[];learnX=null;trk=null;tent=[];meas=[];bg=null;prevGray=null;bounces=[];counts={L:0,R:0};lastBounceT=-1;rally={seq:[],cool:-1}}
-function predict(t,tr=trk){const dt=t-tr.t;return{x:tr.x+tr.vx*dt,y:tr.y+tr.vy*dt,dt}}
-function gateOf(tr,dt){return 14*K+0.5*Math.hypot(tr.vx,tr.vy)*dt+250*K*dt+(tr.hits<3?25*K:0)}
+let bounces=[],counts={L:0,R:0},lastBounceT=-1,lastBounceX=0,kfEvents=[];
+function resetTracking(){rackets=[];aiTableHits=[];moveHist=[];moving=false;small=null;tableCands=[];learnB=[];learnX=null;trk=null;tent=[];meas=[];bg=null;prevGray=null;bounces=[];counts={L:0,R:0};lastBounceT=-1;kfEvents=[];rally=newRally()}
+const KF_R=(2.5*K)**2;                 // measurement noise: blob centres wobble by a couple of pixels
+const KF_Q=(900*K)**2;                 // unexpected acceleration (spin, air, blur), px/s^2 squared
+function gravityPx(){                  // gravity in analysis pixels per second^2, if we know the table's size
+  if(!S.table)return 0;const L=(S.x1-S.x0)*PW;return L>40?9.81*L/2.74:0;
+}
+function kfPredict(tr,t){               // predicted state + covariance at time t (does not change the track)
+  const dt=Math.max(0,t-tr.t),g=gravityPx(),[x,y,vx,vy]=tr.s,P=tr.P;
+  const s=[x+vx*dt,y+vy*dt+0.5*g*dt*dt,vx,vy+g*dt];
+  // P' = F P F^T + Q   (F = constant velocity, Q = white acceleration noise)
+  const F=[1,0,dt,0, 0,1,0,dt, 0,0,1,0, 0,0,0,1],FP=mul4(F,P),Pn=mul4T(FP,F);
+  const q=KF_Q,d2=dt*dt,d3=d2*dt/2,d4=d2*d2/4;
+  Pn[0]+=q*d4;Pn[2]+=q*d3;Pn[8]+=q*d3;Pn[10]+=q*d2;Pn[5]+=q*d4;Pn[7]+=q*d3;Pn[13]+=q*d3;Pn[15]+=q*d2;
+  return{s,P:Pn,dt};
+}
+function mul4(A,B){const C=new Array(16).fill(0);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let v=0;for(let k=0;k<4;k++)v+=A[i*4+k]*B[k*4+j];C[i*4+j]=v}return C}
+function mul4T(A,B){const C=new Array(16).fill(0);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let v=0;for(let k=0;k<4;k++)v+=A[i*4+k]*B[j*4+k];C[i*4+j]=v}return C} // A * B^T
+function logDetS(pr){const a=pr.P[0]+KF_R,b=pr.P[1],c=pr.P[4],d=pr.P[5]+KF_R;return Math.log(Math.max(1e-9,a*d-b*c))}
+function mahal(pr,z){                   // squared statistical distance of a sighting from the prediction
+  const a=pr.P[0]+KF_R,b=pr.P[1],c=pr.P[4],d=pr.P[5]+KF_R,det=a*d-b*c||1e-9;
+  const ex=z.x-pr.s[0],ey=z.y-pr.s[1];return(d*ex*ex-(b+c)*ex*ey+a*ey*ey)/det;
+}
+function kfUpdate(tr,pr,z,t){
+  const P=pr.P,a=P[0]+KF_R,b=P[1],c=P[4],d=P[5]+KF_R,det=a*d-b*c||1e-9;
+  const Si=[d/det,-b/det,-c/det,a/det],ex=z.x-pr.s[0],ey=z.y-pr.s[1];
+  const Kg=[];for(let i=0;i<4;i++){const p0=P[i*4],p1=P[i*4+1];Kg.push([p0*Si[0]+p1*Si[2],p0*Si[1]+p1*Si[3]])}
+  tr.s=pr.s.map((v,i)=>v+Kg[i][0]*ex+Kg[i][1]*ey);
+  const Pn=P.slice();for(let i=0;i<4;i++)for(let j=0;j<4;j++)Pn[i*4+j]=P[i*4+j]-(Kg[i][0]*P[j]+Kg[i][1]*P[4+j]);
+  tr.P=Pn;tr.t=t;
+}
+// keep the simple names the rest of the app uses
+function syncXY(tr){tr.x=tr.s[0];tr.y=tr.s[1];tr.vx=tr.s[2];tr.vy=tr.s[3]}
+function predict(t,tr=trk){const p=kfPredict(tr,t);return{x:p.s[0],y:p.s[1],dt:p.dt}}
+function gateOf(tr,dt){const p=kfPredict(tr,tr.t+Math.max(0,dt));return 3.7*Math.sqrt(Math.max(p.P[0],p.P[5])+KF_R)} // ~99.9% radius
 function nearEnd(x){ // bats hit the ball near the ends of the table, not in the middle
   return x<(S.x0+(S.x1-S.x0)*0.2)*PW||x>(S.x1-(S.x1-S.x0)*0.2)*PW;
 }
-function smooth(raw){ // a real ball keeps going the same way sideways, with steady steps
+function surfaceAt(x){ // the table surface's height (top edge) at this x, or null
+  if(!S.table)return null;
+  if(S.rows){for(let y=0;y<PH;y++){const a=S.rows[y*2],z=S.rows[y*2+1];if(a>=0&&x>=a&&x<=z)return y}return null}
+  if(x<S.x0*PW||x>S.x1*PW)return null;return S.top*PH+S.slope*(x-PW/2);
+}
+function smooth(raw){ // a real ball keeps going the same way sideways, with steady steps, at ball speed
   if(raw.length<4)return false;
   const r=raw.slice(-4),dx=[];for(let i=1;i<4;i++)dx.push(r[i].x-r[i-1].x);
   if(!(dx.every(v=>v>0.5)||dx.every(v=>v<-0.5)))return false;
   const st=[];for(let i=1;i<4;i++)st.push(Math.hypot(r[i].x-r[i-1].x,r[i].y-r[i-1].y)/(r[i].t-r[i-1].t));
-  return Math.max(...st)/Math.min(...st)<=3&&Math.abs(r[3].x-r[0].x)/(r[3].t-r[0].t)>120*K; // ball speed, not a person swaying
+  return Math.max(...st)/Math.min(...st)<=3&&Math.abs(r[3].x-r[0].x)/(r[3].t-r[0].t)>120*K; // not a person swaying
 }
-function mkTrack(b,t){return{x:b.x,y:b.y,vx:0,vy:0,t,hits:1,ok:false,id:++trkId,raw:[{x:b.x,y:b.y,t}],q:b.score||0,pc:b.onPerson?1:0}}
+function mkTrack(b,t){
+  const v0=(300*K)**2;               // we don't know the speed yet: very uncertain velocity
+  const tr={s:[b.x,b.y,0,0],P:[KF_R,0,0,0, 0,KF_R,0,0, 0,0,v0,0, 0,0,0,v0],t,hits:1,ok:false,id:++trkId,
+    raw:[{x:b.x,y:b.y,t}],q:b.score||0,pc:b.onPerson?1:0,conf:0,miss:0};
+  syncXY(tr);return tr;
+}
+// Find this track's sighting in the new frame. Tries 3 explanations: kept flying / bounced off the table / hit by a racket.
 function associate(tr,c,used,t){
-  const p=predict(t,tr),gate=gateOf(tr,p.dt),canTurn=tr.ok&&nearEnd(tr.x);
-  let hit=null,bd=1e9,turned=false;
-  for(const b of c){
-    if(used.has(b))continue;
-    const dp=Math.hypot(b.x-p.x,b.y-p.y);
-    if(dp<gate&&dp<bd){bd=dp;hit=b;turned=false}
-    if(canTurn&&(!rackets.length||nearRacket(tr.x,tr.y,t))){const dl=Math.hypot(b.x-tr.x,b.y-tr.y)*1.15;if(dl<gate&&dl<bd){bd=dl;hit=b;turned=true}}
+  const pr=kfPredict(tr,t);let best=null,bd=13.8; // 13.8 = 99.9% for 2D
+  const alts=[{kind:'fly',pr}];
+  if(tr.ok&&tr.hits>=3){
+    // bounce: the ball would have gone through the table surface -> reflect it back up
+    const sy=surfaceAt(pr.s[0]);
+    if(sy!=null&&pr.s[1]>sy-6*K&&tr.s[3]>0){
+      const e=0.85,ref=pr.s.slice();ref[1]=Math.min(pr.s[1],sy)-Math.max(0,pr.s[1]-sy)*e;ref[3]=-Math.abs(pr.s[3])*e;
+      const P=pr.P.slice();P[15]+=(250*K)**2;alts.push({kind:'bounce',pr:{s:ref,P,dt:pr.dt}});
+    }
+    // racket hit: near a player's end (or next to a detected racket), sideways direction reverses
+    if(nearEnd(tr.s[0])||(rackets.length&&nearRacket(tr.s[0],tr.s[1],t))){
+      const P=tr.P.slice();P[0]+=(12*K)**2;P[5]+=(12*K)**2;P[10]+=(600*K)**2;P[15]+=(600*K)**2;
+      const rev={s:[tr.s[0],tr.s[1],-tr.s[2]*0.9,tr.s[3]],P,dt:pr.dt};alts.push({kind:'hit',pr:kfPredict({s:rev.s,P:rev.P,t:tr.t},t)});
+    }
   }
-  return{hit,turned,p};
+  // 1) does "kept flying" fit well? then that's the answer
+  for(const b of c){if(used.has(b))continue;const m=mahal(pr,b);if(m<bd){bd=m;best={hit:b,kind:'fly',pr,m}}}
+  if(best&&best.m<6)return{hit:best.hit,turned:false,kind:'fly',p:pr,m:best.m};
+  // 2) otherwise compare all explanations by likelihood (distance + log of the uncertainty), so a vaguer
+  //    explanation can't win just by being vague
+  let bs=best?best.m+logDetS(pr):1e9;
+  for(const alt of alts){if(alt.kind==='fly')continue;const ld=logDetS(alt.pr)+3;   // +3: an event is less likely than plain flight
+    for(const b of c){if(used.has(b))continue;const m=mahal(alt.pr,b);if(m<13.8&&m+ld<bs){bs=m+ld;best={hit:b,kind:alt.kind,pr:alt.pr,m}}}}
+  return best?{hit:best.hit,turned:best.kind==='hit',kind:best.kind,p:best.pr,m:best.m}:{hit:null,p:pr};
 }
 function zigzag(tr,hit,turned){ // sideways direction flipping away from the bats = not a ball
   const raw=tr.raw,pr=raw[raw.length-1],pr2=raw[raw.length-2];
   return !turned&&pr&&pr2&&(pr.x-pr2.x)*(hit.x-pr.x)<-1*K;
 }
-function update(tr,hit,turned,p,t){
-  const dt=Math.max(p.dt,1/240);
-  if(turned){tr.vx=(hit.x-tr.x)/dt;tr.vy=(hit.y-tr.y)/dt;tr.x=hit.x;tr.y=hit.y;tr.raw=[]}
-  else{tr.vx+=0.6*(hit.x-p.x)/dt;tr.vy+=0.6*(hit.y-p.y)/dt;tr.x=p.x+0.85*(hit.x-p.x);tr.y=p.y+0.85*(hit.y-p.y)}
+function update(tr,hit,turned,p,t,kind){
+  if(turned){tr.raw=[];tr.P[10]+=(400*K)**2;tr.P[15]+=(400*K)**2}
+  kfUpdate(tr,p,hit,t);syncXY(tr);
   tr.raw.push({x:hit.x,y:hit.y,t});if(tr.raw.length>8)tr.raw.shift();
   tr.q=tr.q*0.7+(hit.score||0)*0.3;           // how ball-like its recent sightings have been
   tr.pc=hit.onPerson?(tr.pc||0)+1:0;           // how many sightings in a row were stuck to a person
-  tr.t=t;tr.hits++;
+  tr.hits++;tr.miss=0;
+  // confidence 0..1: enough sightings, ball-like sightings, not glued to a person, consistent with the filter
+  tr.conf=Math.min(1,tr.hits/8)*Math.min(1,tr.q/60)*(tr.pc?0.5:1);
+  if(kind&&kind!=='fly')kfEvents.push({kind,t,x:hit.x,y:hit.y,id:tr.id});if(kfEvents.length>30)kfEvents.shift();
 }
 function seen(hit,t){
   const pv=meas[meas.length-1],nx=S.net*PW;
-  if(pv&&(pv.x<nx)!==(hit.x<nx))lastCrossT=t;  // the ball was seen crossing the net
-  meas.push({x:hit.x,y:hit.y,t});if(meas.length>60)meas.shift();
+  if(pv&&(pv.x<nx)!==(hit.x<nx)&&t-pv.t<0.25){lastCrossT=t;rallyEvent('cross',{t,dir:hit.x>pv.x?'LR':'RL'})} // seen crossing the net
+  meas.push({x:hit.x,y:hit.y,t,conf:trk?trk.conf:0});if(meas.length>60)meas.shift();
+  // a racket hit only counts once the ball is seen travelling back towards the net for 3 sightings
+  if(trk&&trk.hitCand){const h=trk.hitCand,towardNet=(h.x<nx)?trk.vx>60*K:trk.vx<-60*K;
+    if(towardNet&&hit.x!==h.x){if(++h.n>=3){rallyEvent('hit',h);trk.hitCand=null}}else if(t-h.t>0.3)trk.hitCand=null}
   lastSeenT=t;lastSeen={x:hit.x,y:hit.y,vx:trk?trk.vx:0};
   // The rally remembers THE ball: only the track that's been following it (or one that clearly carries on
   // from where it just was, e.g. picked up again after a bat hit) can say where the ball is now.
   if(rallyBall.id!=null&&trk){
     if(trk.id!==rallyBall.id){
-      const f=trk.raw[0]||hit,dt=f.t-rallyBall.t;
-      if(dt>=-0.05&&dt<0.5&&Math.hypot(f.x-rallyBall.x,f.y-rallyBall.y)<40*K+500*K*Math.max(dt,0))rallyBall.id=trk.id;
+      const f=trk.raw[0]||hit,dt=f.t-rallyBall.t,ex=rallyBall.x+rallyBall.vx*Math.max(dt,0),ey=rallyBall.y+(rallyBall.vy||0)*Math.max(dt,0);
+      const nearExpected=Math.hypot(f.x-ex,f.y-ey)<30*K+150*K*Math.max(dt,0);
+      const nearBat=nearEnd(rallyBall.x)&&Math.hypot(f.x-rallyBall.x,f.y-rallyBall.y)<40*K+300*K*Math.max(dt,0); // came back off a racket
+      // trace the new ball's path backwards: does it lead back to where the rally's ball was last seen?
+      const bx=f.x-trk.vx*Math.max(dt,0),by=f.y-trk.vy*Math.max(dt,0)+0.5*gravityPx()*dt*dt;
+      const backTrack=dt<0.35&&Math.hypot(bx-rallyBall.x,by-rallyBall.y)<40*K+250*K*Math.max(dt,0); // only soon after: long gaps make the back-trace meaningless
+      if(dt>=-0.05&&dt<0.6&&(nearExpected||nearBat||backTrack)){
+        // picked up again at a player's end, now heading back towards the net = that player returned it
+        const towardNet=rallyBall.x<nx?trk.vx>60*K:trk.vx<-60*K;
+        if(nearEnd(rallyBall.x)&&towardNet&&!rally.hits.some(h=>Math.abs(h.t-rallyBall.t)<0.4))rallyEvent('hit',{t:rallyBall.t+0.01,x:rallyBall.x,y:rallyBall.y});
+        rallyBall.id=trk.id;
+      }
     }
-    if(trk.id===rallyBall.id){rallyBall.x=hit.x;rallyBall.y=hit.y;rallyBall.vx=trk.vx;rallyBall.t=t}
+    if(trk.id===rallyBall.id&&!hit.onPerson&&Math.hypot(trk.vx,trk.vy)>80*K&&rallyConsistent(hit,t,trk)){ /* a ball in play is always moving: a 'ball' that has stopped is probably a shirt or a hand */rallyBall.x=hit.x;rallyBall.y=hit.y;rallyBall.vx=trk.vx;rallyBall.vy=trk.vy;rallyBall.t=t} // a sighting stuck to a person isn't trusted
   }
   checkBounce();
 }
-let rallyBall={id:null,x:0,y:0,vx:0,t:-9};
+let rallyBall={id:null,x:0,y:0,vx:0,vy:0,t:-9};
 function trackStep(c,t){
   const used=new Set();let hit=null;
   if(trk){
@@ -638,8 +784,11 @@ function trackStep(c,t){
     if(a.hit&&!zigzag(trk,a.hit,a.turned)){
       trk.slow=Math.abs(trk.vx)<80*K?(trk.slow||0)+1:0;    // a flying ball always moves sideways quickly
       if(trk.slow>=3||trk.pc>=5)trk=null; // stopped moving like a ball, or it's been part of a person for a while
-      else{update(trk,a.hit,a.turned,a.p,t);used.add(a.hit);hit=a.hit;seen(hit,t)}
-    }else if(t-trk.t>0.3)trk=null;
+      else{
+        if(a.kind==='hit'&&t-(trk.lastHit||-9)>0.3){trk.lastHit=t;trk.hitCand={t,x:a.hit.x,y:a.hit.y,n:0}} // provisional until the ball heads back
+        update(trk,a.hit,a.turned,a.p,t,a.kind);used.add(a.hit);hit=a.hit;seen(hit,t);
+      }
+    }else{trk.miss=(trk.miss||0)+1;if(t-trk.t>0.3)trk=null}   // keeps predicting through short gaps (hidden ball)
   }
   // Always keep watching other "maybe the ball" things in the background, so if the ball gets
   // hidden (behind a player, a blurry frame) it's picked up again straight away.
@@ -652,29 +801,29 @@ function trackStep(c,t){
       tr.dead=true;
       if(!trk||t-trk.t>0.05||(trk.slow||0)>0||Math.abs(tr.vx)>2*Math.abs(trk.vx)||(tr.ai&&!trk.ai)||tr.q>1.5*trk.q||trk.pc>=2){ // switch if the current ball was lost or is clearly the wrong thing
         tr.ok=true;tr.dead=false;trk=tr;hit=a.hit;
-        meas=tr.raw.slice(0,-1);seen(hit,t);    // keep its short history so a bounce right away still counts
+        meas=tr.raw.slice(0,-1).map(r=>({...r,conf:tr.conf}));seen(hit,t);    // keep its short history so a bounce right away still counts
       }
     }
   }
   tent=tent.filter(x=>!x.dead&&x!==trk);
-  const cx=(S.x0+S.x1)/2*PW,cy=S.top*PH;
   // start new "maybe" tracks on the most ball-like spots first (the list is already sorted that way)
   const free=c.filter(b=>!used.has(b));
   for(const b of free){if(tent.length>=14)break;tent.push(mkTrack(b,t))}
   return hit;
 }
+// BOUNCES: never from one frame. Needs the ball's path before AND after (2+ frames each side), the low
+// point to be on the table surface, and gives a confidence from all the evidence.
 function checkBounce(){
   if(meas.length<3||!trk||trk.hits<4)return;
-  // Look for the lowest point of a V: falling then rising, moving the same way sideways.
-  // Check with 1 frame either side, and with 2 frames either side (blur can hide the first frame).
-  const m=meas,n=m.length;let b=null;
+  const m=meas,n=m.length;let b=null,how='';
   const test=(a,mid,c)=>{
     if(mid.t-a.t>0.2||c.t-mid.t>0.2||mid.t<=a.t||c.t<=mid.t)return false;
     const v1=(mid.y-a.y)/(mid.t-a.t),v2=(c.y-mid.y)/(c.t-mid.t),vx=Math.abs(c.x-a.x)/(c.t-a.t);
     return (mid.x-a.x)*(c.x-mid.x)>0&&v1>40*K&&v2<-40*K&&vx>60*K;
   };
-  if(test(m[n-3],m[n-2],m[n-1]))b=m[n-2];
-  else if(n>=5&&m[n-3].y>=m[n-4].y&&m[n-3].y>=m[n-2].y&&test(m[n-5],m[n-3],m[n-1]))b=m[n-3];
+  // the V must be confirmed by 2 sightings after the low point
+  if(n>=5&&m[n-3].y>=m[n-4].y-1*K&&m[n-3].y>=m[n-2].y&&test(m[n-4],m[n-3],m[n-1])&&m[n-1].y<m[n-3].y){b=m[n-3];how='V'}
+  else if(n>=6&&m[n-3].y>=m[n-4].y&&m[n-3].y>=m[n-2].y&&test(m[n-5],m[n-3],m[n-1])){b=m[n-3];how='V'}
   // Physics check (works from any camera angle, even when the V is shallow): in flight, gravity only ever
   // makes the ball's downward speed INCREASE. A sudden drop in downward speed at a low point = a bounce.
   if(!b&&n>=6){
@@ -684,30 +833,38 @@ function checkBounce(){
       let num=0,den=0;for(const p of arr){num+=(p.t-mt)*(p.y-my);den+=(p.t-mt)**2}return den?num/den:0};
     const low=m[j],before=slope(m.slice(j-3,j+1)),after=slope(m.slice(j,n));
     const sideways=(low.x-m[j-3].x)*(m[n-1].x-low.x)>0&&Math.abs(m[n-1].x-m[j-3].x)/(m[n-1].t-m[j-3].t)>40*K;
-    if(okT&&sideways&&low.y>=m[j-1].y-1*K&&low.y>=m[j+1].y-1*K&&before>5*K&&after<-5*K&&after-before<-50*K)b=low;
+    if(okT&&sideways&&low.y>=m[j-1].y-1*K&&low.y>=m[j+1].y-1*K&&before>5*K&&after<-5*K&&after-before<-50*K){b=low;how='physics'}
   }
   if(!b||b.t-lastBounceT<=0.15)return;
   if(!S.table){learnFromBounce(b);return}
+  // must be ON the table surface (a bat hit just past the end, or above the table, isn't a bounce)
+  let margin=-1;
   if(S.rows){
-    // the ball sits just above the surface when it bounces: look for table directly under it
-    let on=false;const m=PW*0.01;
     for(let y=Math.max(0,Math.floor(b.y-PH*0.01));y<=Math.min(PH-1,Math.ceil(b.y+PH*0.08));y++){
-      const a=S.rows[y*2],z=S.rows[y*2+1];if(a>=0&&b.x>a+m&&b.x<z-m){on=true;break}
+      const a=S.rows[y*2],z=S.rows[y*2+1];if(a>=0&&b.x>a+PW*0.01&&b.x<z-PW*0.01){margin=Math.max(margin,Math.min(b.x-a,z-b.x)/(z-a));}
     }
-    if(!on)return;
   }else{
     const lineY=S.slope*(b.x-PW/2);
-    if(b.y<S.top*PH+lineY-PH*0.08||b.y>S.bot*PH+lineY+PH*0.05)return; // must be at table-top height
+    if(!(b.y<S.top*PH+lineY-PH*0.08||b.y>S.bot*PH+lineY+PH*0.05)&&b.x>S.x0*PW+PW*0.01&&b.x<S.x1*PW-PW*0.01)
+      margin=Math.min(b.x-S.x0*PW,S.x1*PW-b.x)/((S.x1-S.x0)*PW);
   }
   if(learnX&&S.how==='learned from bounces'&&(b.x<learnX[0]||b.x>learnX[1])&&b.x>S.x0*PW-PW*0.15&&b.x<S.x1*PW+PW*0.15){
     learnX=[Math.min(learnX[0],b.x),Math.max(learnX[1],b.x)];applyLearned(); // the learned table keeps growing
+    margin=Math.max(margin,0.02);
   }
-  if(b.x<S.x0*PW+PW*0.01||b.x>S.x1*PW-PW*0.01)return;               // and ON the table (a bat hit just past the end isn't a bounce)
-  lastBounceT=b.t;
-  const side=b.x<S.net*PW?'L':'R';
-  counts[side]++;bounces.push({x:b.x,y:b.y,side});if(bounces.length>30)bounces.shift();
-  onBounce(side,b.t,trk.id);
+  if(margin<0)return;
+  // confidence from the evidence
+  const kfB=kfEvents.some(e=>e.kind==='bounce'&&Math.abs(e.t-b.t)<0.12);
+  const racketNear=rackets.length&&nearRacket(b.x,b.y,b.t);
+  let conf=0.35+(how==='V'?0.15:0.05)+(kfB?0.2:0)+Math.min(0.15,margin*0.6)+0.15*(trk.conf||0)-(racketNear?0.3:0)-(nearEnd(b.x)?0.1:0);
+  conf=Math.max(0,Math.min(1,conf));
+  if(conf<0.35){ev('bounce rejected (low confidence)',+conf.toFixed(2),'x',b.x/K);return}
+  lastBounceT=b.t;lastBounceX=b.x;
+  const side=b.x<netXAt(b.y)?'L':'R';
+  counts[side]++;bounces.push({x:b.x,y:b.y,side,conf});if(bounces.length>30)bounces.shift();
+  onBounce(side,b.t,trk.id,conf);
 }
+function netXAt(y){return S.net*PW} // the net's position (vertical line through the calibrated net point)
 
 // LAST RESORT: watch where the ball bounces during the warm-up and learn the table from that
 let learnB=[],learnX=null,learnY=0;
@@ -765,6 +922,18 @@ function draw(hit,t,cands){
   }
   for(const r of rackets){if(t-r.t<0.6){vx.strokeStyle='rgba(255,90,200,.9)';vx.lineWidth=2;vx.strokeRect((r.x-r.w/2)*sx,(r.y-r.h/2)*sy,r.w*sx,r.h*sy)}}
   if(ai.on&&ai.last&&t-ai.last.t<0.5){vx.strokeStyle='#ffe14d';vx.lineWidth=2;vx.strokeRect(ai.last.x*sx-12,ai.last.y*sy-12,24,24)}
+  if($('dbg').checked){
+    // prediction + its uncertainty (the Kalman filter's search area), bounce confidence, recent track points
+    if(trk){const pr=kfPredict(trk,t+1/30),r=gateOf(trk,1/30);
+      vx.strokeStyle='rgba(255,225,77,.9)';vx.lineWidth=2;vx.setLineDash([3,4]);vx.beginPath();vx.arc(pr.s[0]*sx,pr.s[1]*sy,Math.max(6,r*sx),0,7);vx.stroke();vx.setLineDash([]);
+      vx.fillStyle='#ffe14d';vx.beginPath();vx.arc(pr.s[0]*sx,pr.s[1]*sy,4,0,7);vx.fill();}
+    vx.font='bold 14px system-ui';vx.fillStyle='#fff';
+    for(const b of bounces)if(b.conf!=null)vx.fillText(Math.round(b.conf*100)+'%',b.x*sx+10,b.y*sy-8);
+    for(const e of kfEvents)if(t-e.t<1.5){vx.fillStyle=e.kind==='hit'?'#ff5ac8':'#9cf';vx.fillText(e.kind==='hit'?'HIT':'kf-bounce',e.x*sx+8,e.y*sy+18)}
+    for(const tr of tent){vx.strokeStyle='rgba(255,255,255,.35)';vx.lineWidth=1;vx.beginPath();vx.arc(tr.x*sx,tr.y*sy,6,0,7);vx.stroke()}
+  }
+  if(calMode){vx.fillStyle='#ff7a1a';for(const q of calMode.pts){vx.beginPath();vx.arc(q.x*sx,q.y*sy,7,0,7);vx.fill()}
+    if(calMode.pts.length>1){vx.strokeStyle='#ff7a1a';vx.lineWidth=2;vx.beginPath();calMode.pts.forEach((q,i)=>i?vx.lineTo(q.x*sx,q.y*sy):vx.moveTo(q.x*sx,q.y*sy));vx.stroke()}}
   vx.font='bold 22px Barlow, sans-serif';vx.fillStyle='rgba(0,0,0,.55)';
   vx.fillRect(8,8,70,32);vx.fillRect(W-78,8,70,32);
   vx.fillStyle='#41d17a';vx.fillText('L '+game.L,16,31);
@@ -800,6 +969,29 @@ function processFrameNow(t){
   $('sTrk').textContent=moving?'hold phone still':trk&&trk.ok?(hit?'Locked':'Guessing'):'Searching';
   if(!moving&&!S.table&&$('tstat').textContent==='Hold the phone still…')$('tstat').textContent='Table: looking…';
   $('sB').textContent=counts.L+' / '+counts.R;$('sCand').textContent=cands.length;
+  updateStatus(hit);
+  if(calOn)calCheck();
+  if($('dbg').checked)debugPanel();
+}
+function chip(id,cls){const e=$(id);e.classList.remove('good','bad','warn');if(cls)e.classList.add(cls)}
+function updateStatus(hit){
+  $('sB2').textContent=counts.L+' / '+counts.R;
+  const c=trk&&trk.ok?Math.round(100*trk.conf):0;
+  $('sConf').textContent=trk&&trk.ok?c+'%':'';
+  chip('cBall',moving?'bad':trk&&trk.ok?(hit?'good':'warn'):null);
+  chip('cTable',S.table?'good':'warn');
+  $('sLight').textContent=meanLum<0?'–':meanLum<45?'Too dark':meanLum>225?'Too bright':'OK';
+  chip('cLight',meanLum<0?null:meanLum<45||meanLum>225?'warn':'good');
+  const fps=+$('sFps2').textContent||0;
+  const problems=[];
+  if(!live&&video.paused)problems.push('tap Start');
+  if(moving)problems.push('hold the phone still');
+  if(!S.table)problems.push('table not found yet');
+  if(meanLum>=0&&meanLum<45)problems.push('too dark');
+  if(live&&fps>0&&fps<12)problems.push('phone too slow');
+  if(!armed)problems.push('scoring is paused');
+  $('sReady').textContent=problems.length?'Not yet – '+problems.join(', '):'Yes – play!';
+  chip('readyChip',problems.length?'warn':'good');
 }
 
 // ---------- AI ball detection (Roboflow inferencejs) ----------
@@ -847,7 +1039,7 @@ $('aiGo').addEventListener('click',async()=>{
 });
 async function aiLoop(){
   while(ai.on){
-    if(!loaded||video.readyState<2||video.paused){await new Promise(r=>setTimeout(r,200));continue}
+    if(!loaded||video.readyState<2||video.paused||document.hidden){await new Promise(r=>setTimeout(r,300));continue} // paused while hidden: saves battery
     const t0=live?performance.now()/1000:video.currentTime,started=performance.now();
     try{
       const bmp=await createImageBitmap(video,{resizeWidth:640,resizeHeight:Math.round(640*(video.videoHeight||9)/(video.videoWidth||16)),resizeQuality:'low'});
@@ -881,7 +1073,7 @@ let rackets=[],aiTableHits=[];
 async function aiLoop2(){
   while(ai.on&&ai.worker2!=null){
     await new Promise(r=>setTimeout(r,S.how==='AI'?450:300)); // check less often once the table is found
-    if(!loaded||video.readyState<2||video.paused||moving)continue;
+    if(!loaded||video.readyState<2||video.paused||moving||document.hidden)continue;
     const t0=live?performance.now()/1000:video.currentTime;
     try{
       const bmp=await createImageBitmap(video,{resizeWidth:640,resizeHeight:Math.round(640*(video.videoHeight||9)/(video.videoWidth||16)),resizeQuality:'low'}),vw=bmp.width,vh=bmp.height;
@@ -896,7 +1088,7 @@ async function aiLoop2(){
         if(/table/.test(cls)&&conf>=0.5&&(!tb||conf>tb.conf))tb={...conv(b),conf};
       }
       rackets=rk;$('aiRk').textContent=rk.length;
-      if(tb&&!S.manual&&S.how!=='from your tap'){
+      if(tb&&!S.manual&&S.how!=='from your tap'&&!S.rows){
         // the table's box: its top edge is the playing surface, its left/right edges are the ends
         const e={top:tb.y-tb.h/2,bot:tb.y-tb.h/2+3,x0:tb.x-tb.w/2,x1:tb.x+tb.w/2,net:tb.x,slope:0};
         aiTableHits.push(e);if(aiTableHits.length>3)aiTableHits.shift();
@@ -929,8 +1121,24 @@ function useAI(t){
   const tr=mkTrack({x:d.x,y:d.y},d.t);tr.hits=2;tr.ai=true;tent.unshift(tr);if(tent.length>10)tent.pop();
 }
 
-// ---------- scoring engine ----------
-const other=s=>s==='L'?'R':'L';
+// ======================================================================================================
+// SCOREBOARD RULES – pure functions, no camera or detection code. Improving the AI can't break these.
+// ======================================================================================================
+const Rules={
+  other:s=>s==='L'?'R':'L',
+  fresh:first=>({L:0,R:0,first,server:first,over:false}),
+  serverFor(g){                                   // service changes every 2 points; every point from 10-10
+    const tot=g.L+g.R,o=Rules.other;
+    if(g.L>=10&&g.R>=10)return (tot-20)%2===0?g.first:o(g.first);
+    return Math.floor(tot/2)%2===0?g.first:o(g.first);
+  },
+  point(g,side){                                  // first to 11, win by 2
+    if(g.over)return g;const n={...g};n[side]++;n.server=Rules.serverFor(n);
+    if(Math.max(n.L,n.R)>=11&&Math.abs(n.L-n.R)>=2)n.over=true;return n;
+  },
+  swapSides(g){const o=Rules.other;return{...g,L:g.R,R:g.L,first:o(g.first),server:o(g.server)}}, // players change ends
+};
+const other=Rules.other;
 const players={L:'',R:''};
 const name=s=>players[s]||(s==='L'?'Left':'Right');
 function showNames(){$('nL').textContent=name('L');$('nR').textContent=name('R')}
@@ -946,84 +1154,127 @@ function scoreLine(){
   if(L===R)return L===0?'Love all':`${L} all`;
   const lead=L>R?'L':'R';return`${game[lead]}:${game[other(lead)]} to ${name(lead)}`;
 }
-let game={L:0,R:0,first:'L',server:'L',over:false,log:[],why:'Waiting.'};
-let hist=[],rally={seq:[],cool:-1},armed=false;
-function serverFor(g){
-  const tot=g.L+g.R;
-  if(g.L>=10&&g.R>=10)return (tot-20)%2===0?g.first:other(g.first); // deuce: swap every point
-  return Math.floor(tot/2)%2===0?g.first:other(g.first);              // otherwise every 2 points
-}
-function award(side,why,t){
+let game={...Rules.fresh('L'),log:[],why:'Waiting.'};
+let hist=[],armed=false;
+function award(side,why,t){                       // the ONLY place the score changes
   ev('POINT',side,why,t??'');
   if(game.over)return;
   hist.push(JSON.stringify(game));
-  game[side]++;game.server=serverFor(game);
-  game.why=`${scoreLine()} (point to ${name(side)}: ${why})`;
-  game.log.unshift(`${game.L}–${game.R} · ${why}`);if(game.log.length>8)game.log.pop();
-  if(Math.max(game.L,game.R)>=11&&Math.abs(game.L-game.R)>=2){game.over=true;game.why=scoreLine()+"!"}
-  rally={seq:[],cool:t==null?-1:t+0.5}; // ignore bounces briefly after a point
+  game={...Rules.point(game,side),log:game.log,why:''};
+  game.why=game.over?scoreLine()+'!':`${scoreLine()} (point to ${name(side)}: ${why})`;
+  game.log.unshift(`${game.L}–${game.R} · ${name(side)}: ${why}`);if(game.log.length>8)game.log.pop();
   renderScore();speak();
 }
 function speak(){
   if(!$('say').checked||!window.speechSynthesis)return;
-  try{
-    speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(scoreLine().replace(/(\d+):(\d+)/,'$1, $2'))); // speaks "2, 1 to Steve" ("2:1" can be read out as a time)
-  }catch(e){}
+  try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(scoreLine().replace(/(\d+):(\d+)/,'$1, $2')))}catch(e){} // "2, 1 to Steve"
 }
+function say(txt){if(!$('say').checked||!window.speechSynthesis)return;try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(txt))}catch(e){}}
 function setArmed(on){
-  armed=on;rally={seq:[],cool:-1};
+  armed=on;rally=newRally();
   $('arm').textContent=on?'Pause scoring':'Start scoring';
   $('arm').classList.toggle('sec',!on);
   game.why=on?(S.table?`Ready. ${name(game.server)} to serve.`:'Ready. Hit a few warm-up balls so it can learn the table.'):'Tap Start when you’re ready to play.';
   renderScore();
 }
-// STRICT RULES: a point is only given when a real rally was clearly seen.
-//  - bounces on opposite sides only count if the ball was seen crossing the net in between
-//  - "bounced twice" needs both bounces in one unbroken flight, after a real rally
-//  - "not returned" needs a real rally AND the ball last seen off the end of the table or below it
-//  Test buttons (t == null) skip the camera checks.
-function onBounce(side,t,id){
-  if(t!=null)ev('bounce',side,t,'x',lastSeen.x/K,'y',lastSeen.y/K,'track',id);
-  if(t!=null&&armed&&!moving){rallyBall={id,x:lastSeen.x,y:lastSeen.y,vx:lastSeen.vx,t}}
+
+// ======================================================================================================
+// REFEREE – turns tracking evidence into point decisions. It never changes the score directly: it asks
+// award() for SURE points, and puts UNSURE ones up for confirmation (✓ / ✗, or say "yes" / "no").
+//   Evidence it uses: bounces (side, time, confidence), the ball seen crossing the net, racket hits,
+//   and how the ball left play (past an end, below the table, or just vanished).
+// ======================================================================================================
+function newRally(cool=-1){return{seq:[],hits:[],crosses:[],uncertain:false,cool,notes:[]}}
+let rally=newRally(),pending=[];
+const sideOfX=x=>x<S.net*PW?'L':'R';
+function rallyEvent(type,d){
+  if(!armed||moving)return;
+  if(type==='hit'){rally.hits.push({t:d.t,x:d.x,side:sideOfX(d.x)});ev('racket hit',sideOfX(d.x),d.t)}
+  if(type==='cross'){rally.crosses.push(d);}
+}
+function note(txt){rally.notes.push(txt);game.why=txt;renderScore()}
+// Every decision goes through here
+function decide(side,sure,reason,t){
+  rally=newRally(t==null?-1:t+0.6);           // ignore bounces briefly while the ball is picked up
+  if(sure){award(side,reason,t);return}
+  const mode=$('unsure').value;
+  ev('UNSURE',side,reason);
+  if(mode==='give'){award(side,reason+' (not sure)',t);return}
+  if(mode==='skip'){game.why=`Not sure what happened (${reason}) – no point given. Tap a score to add it.`;renderScore();return}
+  pending.push({side,reason,t});renderScore();say(`Point to ${name(side)}?`);
+}
+function resolvePending(ok,swapTo){
+  const p=pending.shift();if(!p)return;
+  if(ok)award(swapTo||p.side,p.reason+' (confirmed)',null);
+  else{game.why='OK, no point given.';renderScore()}
+}
+// Test buttons and voice/hand points use t == null: no camera checks.
+function onBounce(side,t,id,conf=1){
+  if(t!=null)ev('bounce',side,t,'conf',conf,'x',lastSeen.x/K,'track',id);
+  if(t!=null&&armed&&!moving){rallyBall={id,x:lastSeen.x,y:lastSeen.y,vx:lastSeen.vx,vy:trk?trk.vy:0,t}}
   if(t!=null&&(!armed||moving))return;
   if(game.over||(t!=null&&t<rally.cool))return;
-  const seq=rally.seq,b={side,t,id};
+  const seq=rally.seq,b={side,t:t??performance.now()/1000,id:id??0,conf,x:t!=null?lastBounceX:(side==='L'?S.x0*PW:S.x1*PW)};
   let last=seq[seq.length-1];
-  if(last&&t!=null&&t-last.t>2.5){seq.length=0;last=null} // old bounce, ball was dead: start fresh
-  if(!last){seq.push(b);game.why=`${name(side)} side bounce… watching the rally`;renderScore();return}
+  if(last&&t!=null&&t-last.t>2.5){rally=newRally();last=null} // old bounce, ball was dead: start fresh
+  if(!last){rally.seq.push(b);rally.uncertain=conf<0.5;note(`${name(side)} side bounce… watching the rally`);return}
+  const dt=b.t-last.t,crossed=t==null||rally.crosses.some(c=>c.t>last.t),returnedBy=rally.hits.filter(h=>h.t>last.t);
   if(last.side!==side){
-    // crossed the net: seen crossing, or picked up again on the far side already heading away from the net
-    const away=id!==last.id&&trk&&(side==='R'?trk.vx>60*K:trk.vx<-60*K)&&t-last.t<1.6;
-    const timed=!$('strict').checked&&t-last.t>0.25&&t-last.t<1.8; // forgiving: a well-timed bounce on the other side means it crossed
-    if(t==null||lastCrossT>last.t||away||timed){seq.push(b);game.why=`Rally: ${seq.length} bounces`}
-    else{seq.splice(0,seq.length,b);game.why='Bounce ignored (no net crossing seen).'}
-    renderScore();return;
+    // crossed the net: seen crossing, picked up again on the far side heading away, or the timing fits a real shot
+    const away=id!==last.id&&trk&&(side==='R'?trk.vx>60*K:trk.vx<-60*K)&&dt<1.6;
+    const timed=dt>0.25&&dt<1.8;
+    if(crossed||away||timed){seq.push(b);if(!crossed&&!away)rally.uncertain=rally.uncertain||conf<0.5;note(`Rally: ${seq.length} bounces`)}
+    else{rally=newRally();rally.seq.push(b);note('Bounce on the other side came too late – treating it as a new rally.')}
+    return;
   }
-  // forgiving: two bounces on the same side 0.6-1.8s apart = it went over and came back, and we missed
-  // the bounce on the far side. Fill that bounce in and carry on with the rally.
-  if(t!=null&&!$('strict').checked&&t-last.t>=0.6&&t-last.t<=1.8){
-    seq.push({side:other(side),t:(last.t+t)/2,id:-1,guessed:true},b);game.why=`Rally: ${seq.length} bounces`;renderScore();return;
+  // same side again
+  const sameFlight=t==null||(id===last.id&&dt<1.2&&!crossed&&!returnedBy.some(h=>h.side===side));
+  if(sameFlight){
+    const sure=t==null||(seq.length>=2&&conf>=0.5&&last.conf>=0.5&&!rally.uncertain);
+    decide(other(side),sure,seq.length>=2?`${name(side)} let it bounce twice`:`serve bounced twice on ${name(side)}'s side`,t);return;
   }
-  const sameFlight=t==null||(id===last.id&&t-last.t<1.2);
-  if(sameFlight&&(t==null||seq.length>=2)){award(other(side),`${name(side)} let it bounce twice`,t);return}
-  seq.splice(0,seq.length,b);renderScore();
+  if(dt>=0.6&&dt<=1.8){ // it went over and came back but we missed the far-side bounce: keep the rally, but we're less sure now
+    seq.push({side:other(side),t:(last.t+b.t)/2,id:-1,conf:0,guessed:true},b);rally.uncertain=true;
+    note(`Rally: ${seq.length} bounces (one on ${name(other(side))}'s side was missed)`);return;
+  }
+  rally=newRally();rally.seq.push(b);note(`${name(side)} side bounce… watching the rally`);
+}
+// The rally's ball hasn't been seen for a while: did it go out of play, or did we just lose it?
+// After a gap, a new sighting only counts as the rally ball if it is roughly where that ball should have flown to.
+// Stops the rally ball jumping onto a white shirt or a hand when the real ball is hidden.
+function rallyConsistent(hit,t,trk){
+  const dt=t-rallyBall.t;if(!(rallyBall.t>0)||dt<0.15)return true;
+  const ex=rallyBall.x+rallyBall.vx*dt,ey=rallyBall.y+rallyBall.vy*dt+0.5*gravityPx()*dt*dt;
+  const surf=surfaceAt(ex),eyC=surf!=null&&ey>surf?surf-(ey-surf)*0.5:ey; // it may have bounced
+  if(nearEnd(rallyBall.x))return true;                 // a racket can send it anywhere
+  const sameWay=Math.sign(trk.vx)===Math.sign(rallyBall.vx)&&Math.abs(trk.vx)>0.4*Math.abs(rallyBall.vx); // nothing but a racket turns it round
+  return sameWay&&Math.hypot(hit.x-ex,hit.y-eyC)<25*K+100*K*dt;
 }
 function onLost(t){
-  if(t!=null)ev('lost',t,'ball last at x',rallyBall.x/K,'y',rallyBall.y/K,'vx',rallyBall.vx/K,'seq',rally.seq.map(b=>b.side).join(''));
   const seq=rally.seq;if(!seq.length||game.over)return;
-  if(t!=null&&moving){rally={seq:[],cool:-1};return}
-  const last=seq[seq.length-1];
-  if(t!=null){
-    // ball left play: past the end, below the table, or heading out past a player at their end
-    const B=rallyBall,L=(S.x1-S.x0)*PW,inL=B.x<S.x0*PW+L*0.2,inR=B.x>S.x1*PW-L*0.2;
-    const off=B.x<S.x0*PW-PW*0.02||B.x>S.x1*PW+PW*0.02||B.y>S.bot*PH+PH*0.04||
-      (inL&&B.vx<-60*K)||(inR&&B.vx>60*K);
-    const forgiving=!$('strict').checked&&seq.length>=2&&t-last.t<4; // after a proper rally, the ball vanishing = the point ended
-    if(seq.length<2||((B.t<=last.t||!off)&&!forgiving)){
-      rally={seq:[],cool:-1};game.why='Lost sight of the ball, no point given.';renderScore();return;
-    }
+  const last=seq[seq.length-1],X=last.side;
+  if(t==null){decide(other(X),true,`${name(X)} didn't return it`,t);return}
+  if(moving){rally=newRally();return}
+  const B=rallyBall,L=(S.x1-S.x0)*PW,inL=B.x<S.x0*PW+L*0.2,inR=B.x>S.x1*PW-L*0.2;
+  const seenAfter=B.t>last.t;
+  // went past a player's end: beyond the table's end, or last seen near that end having travelled towards it since the bounce
+  const towardEndOfX=X==='R'?B.x>last.x+PW*0.04:B.x<last.x-PW*0.04;
+  const pastEnd=B.x<S.x0*PW||B.x>S.x1*PW||(inL&&(B.vx<-60*K||(X==='L'&&towardEndOfX)))||(inR&&(B.vx>60*K||(X==='R'&&towardEndOfX)));
+  const below=B.y>S.bot*PH+PH*0.04;
+  const hitsX=rally.hits.filter(h=>h.t>last.t&&h.side===X),hitByX=hitsX.length>0;
+  const seenAfterHit=!hitByX||B.t>hitsX[hitsX.length-1].t+0.1;
+  const exitSide=sideOfX(B.x);
+  ev('lost',t,'seq',seq.map(b=>b.side).join(''),'seenAfter',seenAfter,'pastEnd',pastEnd,'below',below,'hitByX',hitByX,'exitSide',exitSide);
+  const established=seq.length>=2&&!rally.uncertain;
+  if(seenAfter&&seenAfterHit&&(pastEnd||below)){
+    if(exitSide===X&&!hitByX){decide(other(X),established,`${name(X)} didn't return it`,t);return}   // went past X
+    if(hitByX){decide(other(X),established,`${name(X)} hit it out`,t);return}                      // X hit it, it never landed
+    decide(other(X),false,`${name(X)} didn't return it`,t);return;
   }
-  award(other(last.side),`${name(last.side)} didn't return it`,t);
+  // it just vanished: could be a miss, could be tracking failure – ask. Best guess: if X was seen returning
+  // it, the ball was on its way to the other player, so X probably won the point; otherwise X probably missed.
+  if(hitByX&&seenAfterHit)decide(X,false,`lost sight of the ball after ${name(X)} returned it`,t);
+  else decide(other(X),false,`lost sight of the ball after it bounced on ${name(X)}'s side`,t);
 }
 function renderScore(){
   for(const s of['L','R']){
@@ -1032,15 +1283,28 @@ function renderScore(){
     $('p'+s).classList.toggle('win',game.over&&game[s]>game[other(s)]);
   }
   $('why').textContent=game.why;
+  const p=pending[0];
+  $('pending').hidden=!p;
+  if(p){$('pText').textContent=`Point to ${name(p.side)}?`;$('pWhy').textContent=`Not sure: ${p.reason}.`;$('pOther').textContent=`No – point to ${name(other(p.side))}`}
   $('log').innerHTML='';
   for(const l of game.log){const li=document.createElement('li');li.textContent=l;$('log').append(li)}
-  window.claude?.hot?.snapshot?.(()=>({game,hist}));
+  if($('fsL')){$('fsL').textContent=game.L;$('fsR').textContent=game.R;$('fsNL').textContent=name('L');$('fsNR').textContent=name('R');
+    $('fsSL').hidden=!(game.server==='L'&&!game.over);$('fsSR').hidden=!(game.server==='R'&&!game.over)}
 }
 document.querySelectorAll('[data-pt]').forEach(b=>{b.addEventListener('click',()=>award(b.dataset.pt,'added by hand',null));b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();award(b.dataset.pt,'added by hand',null)}})});
 document.querySelectorAll('[data-sim]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.sim;if(v==='lost')onLost(null);else onBounce(v,null)}));
-$('undo').addEventListener('click',()=>{if(!hist.length)return;game=JSON.parse(hist.pop());game.why='Last point undone.';rally={seq:[],cool:-1};renderScore()});
-$('newg').addEventListener('click',()=>{const f=game.first;game={L:0,R:0,first:f,server:f,over:false,log:[],why:'New game.'};hist=[];rally={seq:[],cool:-1};renderScore()});
-$('swap').addEventListener('click',()=>{game.first=other(game.first);game.server=serverFor(game);rally={seq:[],cool:-1};renderScore()});
+$('pYes').addEventListener('click',()=>resolvePending(true));
+$('pNo').addEventListener('click',()=>resolvePending(false));
+$('pOther').addEventListener('click',()=>{const p=pending[0];if(p)resolvePending(true,other(p.side))});
+$('undo').addEventListener('click',()=>{if(!hist.length)return;game={...JSON.parse(hist.pop())};game.why='Last point undone.';rally=newRally();renderScore()});
+$('newg').addEventListener('click',()=>{game={...Rules.fresh(game.first),log:[],why:'New game.'};hist=[];pending=[];rally=newRally();renderScore()});
+$('swap').addEventListener('click',()=>{game.first=other(game.first);game.server=Rules.serverFor(game);rally=newRally();renderScore()});
+$('swapSides').addEventListener('click',()=>{ // players change ends: names and scores move with them
+  game={...Rules.swapSides(game),log:game.log,why:'Swapped ends.'};hist=hist.map(h=>JSON.stringify({...JSON.parse(h),...Rules.swapSides(JSON.parse(h))}));
+  [players.L,players.R]=[players.R,players.L];
+  for(const s of['L','R']){$('name'+s).value=players[s];try{localStorage.setItem('name'+s,players[s])}catch(e){}}
+  pending=[];rally=newRally();showNames();renderScore();
+});
 $('arm').addEventListener('click',()=>{
   if(!armed&&S.ball==='tap'&&!S.picked){game.why='Hold the ball still in view and tap it on the video first.';renderScore();return}
   setArmed(!armed);
@@ -1060,15 +1324,21 @@ $('go').addEventListener('click',async()=>{
 // so normal chatting doesn't change the score.
 let rec=null,voiceOn=false;
 function heard(txt){
-  txt=txt.toLowerCase();
+  txt=txt.toLowerCase().trim();
+  // the app asked "Point to Steve?": answer with yes / no, or say who actually won it
+  if(pending.length){
+    if(/^(yes|yeah|yep|correct|confirm|that'?s right)\b/.test(txt)){resolvePending(true);return}
+    if(/^(no|nope|wrong|cancel)\b/.test(txt)){resolvePending(false);return}
+  }
   if(/\b(undo|take (it|that) back|cancel)\b/.test(txt)){$('undo').click();return}
   if(/new game/.test(txt)){$('newg').click();return}
   if(/\bscore\b/.test(txt)&&!/point/.test(txt)){speakScore();return}
   if(/point/.test(txt)){
     const has=s=>players[s]&&new RegExp('\\b'+players[s].toLowerCase().replace(/[^a-z0-9 ]/g,'')+'\\b').test(txt);
     const l=/\bleft\b/.test(txt)||has('L'),r=/\bright\b/.test(txt)||has('R');
-    if(l&&!r)award('L','called by voice',null);
-    else if(r&&!l)award('R','called by voice',null);
+    const sideSaid=l&&!r?'L':r&&!l?'R':null;
+    if(sideSaid&&pending.length){resolvePending(true,sideSaid);return}
+    if(sideSaid)award(sideSaid,'called by voice',null);
     else{game.why=`Heard “${txt}” — say “point left” or “point right”.`;renderScore()}
   }
 }
@@ -1090,8 +1360,116 @@ $('voice').addEventListener('click',()=>{
 const evlog=[];function ev(...a){evlog.push(a.map(v=>typeof v==='number'?+v.toFixed(2):v).join(' '));if(evlog.length>80)evlog.shift()}
 window.__debug=()=>({evlog,table:{...S,rows:undefined,hasShape:!!S.rows},costMs,armed,moving,rally:rally.seq,rallyBall}); // for automated tests
 paintSwatch();
-const boot=d=>{if(d&&d.game){game=d.game;hist=d.hist||[]}showNames();setArmed(false)};
+const boot=d=>{if(d&&d.game){game=d.game;hist=d.hist||[]}showNames();setArmed(false);
+  let done=null;try{done=localStorage.getItem('calDone')}catch(e){}
+  if(!done&&!navigator.webdriver)setTimeout(calOpen,300); // first time: walk through setting up
+};
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+
+// ---------- debug panel: why points were / weren't given ----------
+function debugPanel(){
+  const tr=trk&&trk.ok?`ball: x ${Math.round(trk.x/K)} y ${Math.round(trk.y/K)}  speed ${Math.round(Math.hypot(trk.vx,trk.vy)/K)} px/s  confidence ${Math.round(100*trk.conf)}%  sightings ${trk.hits}`:'ball: not locked on';
+  const ra=`rally: bounces ${rally.seq.map(b=>b.side+(b.guessed?'?':'')+(b.conf!=null&&!b.guessed?Math.round(b.conf*100):'')).join(' → ')||'none'}  hits ${rally.hits.length}  net crossings ${rally.crosses.length}${rally.uncertain?'  (uncertain)':''}`;
+  const tb=S.table?`table: ${S.how}, net at ${Math.round(S.net*100)}% across, gravity ${Math.round(gravityPx()/K)} px/s²`:'table: not found';
+  $('dbgPanel').textContent=[tb,tr,ra,'— recent decisions —',...evlog.slice(-12).reverse()].join('\n');
+}
+$('dbg').addEventListener('change',e=>{$('dbgPanel').hidden=!e.target.checked;try{localStorage.setItem('dbg',e.target.checked?'1':'0')}catch(_){}});
+try{if(localStorage.getItem('dbg')==='1'){$('dbg').checked=true;$('dbgPanel').hidden=false}}catch(e){}
+
+// ---------- mark the table by hand: 4 corners of the playing surface, then the net ----------
+let calMode=null;
+function hint(txt){$('tapHint').hidden=!txt;$('tapHint').textContent=txt||''}
+$('calT').addEventListener('click',()=>{
+  if(!loaded){game.why='Start the camera first (tap Start), then mark the corners.';renderScore();return}
+  calMode={pts:[]};hint('Tap corner 1 of the table top (any order).');
+});
+function calTap(x,y){
+  calMode.pts.push({x,y});const n=calMode.pts.length;
+  if(n<4){hint(`Tap corner ${n+1} of the table top.`);return}
+  if(n===4){hint('Now tap the top of the net.');return}
+  const corners=calMode.pts.slice(0,4),netX=calMode.pts[4].x;calMode=null;hint('');
+  applyCorners(corners,netX,true);
+}
+function polyRows(c){ // fill the 4-corner shape row by row (works for any camera angle)
+  const cx=c.reduce((a,p)=>a+p.x,0)/4,cy=c.reduce((a,p)=>a+p.y,0)/4;
+  const q=c.slice().sort((a,b)=>Math.atan2(a.y-cy,a.x-cx)-Math.atan2(b.y-cy,b.x-cx));
+  let y0=Math.floor(Math.min(...q.map(p=>p.y))),y1=Math.ceil(Math.max(...q.map(p=>p.y)));
+  if(y1-y0<4){y0-=2;y1+=2} // seen exactly from the side the table is a thin line: give it some thickness
+  const rows=new Int16Array(PH*2).fill(-1);
+  for(let y=Math.max(0,y0);y<=Math.min(PH-1,y1);y++){
+    let mn=1e9,mx=-1e9;
+    for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4];
+      if((a.y<=y&&b.y>=y)||(b.y<=y&&a.y>=y)){const x=a.y===b.y?Math.min(a.x,b.x):a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y);mn=Math.min(mn,x,a.y===b.y?Math.max(a.x,b.x):x);mx=Math.max(mx,x,a.y===b.y?Math.max(a.x,b.x):x)}}
+    if(mn>mx){const xs=q.map(p=>p.x);mn=Math.min(...xs);mx=Math.max(...xs)}
+    rows[y*2]=Math.max(0,Math.round(mn));rows[y*2+1]=Math.min(PW-1,Math.round(mx));
+  }
+  return{rows,top:Math.max(0,y0),bot:Math.min(PH-1,y1),x0:Math.min(...q.map(p=>p.x)),x1:Math.max(...q.map(p=>p.x))};
+}
+function applyCorners(corners,netX,save){
+  const r=polyRows(corners);
+  setTable({top:r.top,bot:r.bot,x0:r.x0,x1:r.x1,net:netX,slope:0,rows:r.rows},'marked by hand');
+  S.manual=true;tableSearch=false;$('tstat').textContent='Table ✓ (marked)';
+  if(save)try{localStorage.setItem('tableCorners',JSON.stringify({c:corners.map(p=>[p.x/PW,p.y/PH]),n:netX/PW}))}catch(e){}
+  game.why='Table marked. Blue outline = playing surface, dashed line = net.';renderScore();
+}
+function loadCorners(){ // re-use the corners you marked last time (if the phone is in the same place)
+  try{const j=JSON.parse(localStorage.getItem('tableCorners')||'null');if(!j)return false;
+    applyCorners(j.c.map(([x,y])=>({x:x*PW,y:y*PH})),j.n*PW,false);return true}catch(e){return false}
+}
+$('findT').addEventListener('click',()=>{try{localStorage.removeItem('tableCorners')}catch(e){}});
+
+// ---------- full-screen scoreboard ----------
+$('fsBtn').addEventListener('click',async()=>{$('fs').hidden=false;renderScore();try{await document.documentElement.requestFullscreen()}catch(e){}});
+function closeFs(){$('fs').hidden=true;try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}}
+$('fsClose').addEventListener('click',e=>{e.stopPropagation();closeFs()});
+const _render=renderScore;
+renderScore=function(){_render();if(!$('fs').hidden){const p=pending[0];$('fsPend').textContent=p?`Point to ${name(p.side)}? Say “yes” or “no”.`:''}};
+
+// ---------- calibration walkthrough (first time, or tap Calibrate) ----------
+let calOn=false,calStep=0,calT0=0,calBase=null;
+const CAL=[
+  {text:()=>'Prop the phone beside the table, level with the net, so the WHOLE table is in view. Keep it completely still. Use the front camera if you want to see the score while you play.',
+   btns:()=>live?[]:[['Start camera',()=>startCam()]],ok:()=>live&&!moving&&performance.now()-calT0>2000},
+  {text:()=>S.table?`Found the table (${S.how}). Check the blue outline sits on the table top.`:'Looking for the table… If it doesn’t find it in a few seconds, mark the corners yourself.',
+   btns:()=>[['Mark corners',()=>$('calT').click()],['Tap the table top',()=>$('tapT').click()]],ok:()=>S.table,manualOk:true},
+  {text:()=>'The dashed white line should be on the net. If it isn’t, tap “Mark corners” (the last tap is the net).',
+   btns:()=>[['Looks right',()=>calNext()],['Mark corners',()=>$('calT').click()]],ok:()=>false},
+  {text:()=>'Which ball are you using?',btns:()=>[['White',()=>{document.querySelector('[data-ball=white]').click();calNext()}],['Orange',()=>{document.querySelector('[data-ball=orange]').click();calNext()}]],ok:()=>false},
+  {text:()=>'Hit or throw the ball gently across the table. The orange ring should follow it.',btns:()=>[],ok:()=>calBase.locks>0,manualOk:true},
+  {text:()=>`Practice: knock the ball back and forth so it bounces on the table. Bounces seen: ${counts.L+counts.R-calBase.b} of 3.`,btns:()=>[],ok:()=>counts.L+counts.R-calBase.b>=3,manualOk:true},
+  {text:()=>'All set. Tap “Start scoring” and play. Unsure points will ask you to confirm.',btns:()=>[['Start scoring',()=>{if(!armed)setArmed(true);calClose(true)}]],ok:()=>false},
+];
+function calOpen(){calOn=true;$('cal').hidden=false;calStep=0;calT0=performance.now();calBase={b:counts.L+counts.R,locks:0};calRender()}
+function calClose(done){calOn=false;$('cal').hidden=true;if(done)try{localStorage.setItem('calDone','1')}catch(e){}}
+function calNext(){calStep=Math.min(CAL.length-1,calStep+1);calT0=performance.now();calBase={b:counts.L+counts.R,locks:0};calRender()}
+function calRender(){
+  [...$('calSteps').children].forEach((li,i)=>{li.className=i<calStep?'done':i===calStep?'now':''});
+  const st=CAL[calStep];$('calText').textContent=st.text();
+  const bar=$('calBar');bar.innerHTML='';
+  for(const[l,f]of st.btns()){const b=document.createElement('button');b.textContent=l;b.className='sec';b.onclick=()=>{f();setTimeout(calRender,50)};bar.append(b)}
+  if(calStep<CAL.length-1){const n=document.createElement('button');n.textContent=st.manualOk?'Skip':'Next';n.className='sec';n.onclick=calNext;bar.append(n)}
+  const x=document.createElement('button');x.textContent='Close';x.className='sec';x.onclick=()=>calClose(false);bar.append(x);
+}
+function calCheck(){
+  if(!calOn)return;
+  if(trk&&trk.ok&&calStep===4)calBase.locks++;
+  const st=CAL[calStep];
+  if(st.ok()){calNext();return}
+  const t=st.text();if($('calText').textContent!==t)$('calText').textContent=t;
+}
+setInterval(()=>{if(calOn&&!loaded)calCheck()},400);
+$('calBtn').addEventListener('click',calOpen);
+
+// ---------- reliability: hidden page, internet, AI status ----------
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&voiceOn){}}); // AI loops pause themselves while hidden (see aiLoop)
+window.addEventListener('offline',()=>{if(ai.on){$('aiStat').textContent='No internet: the AI model may stop working until you’re back online. Tracking without AI carries on.'}});
+window.addEventListener('online',()=>{if(ai.on)$('aiStat').textContent='Back online. AI running ✓'});
+function aiChipText(){
+  const st=$('aiStat').textContent;
+  if(ai.on)return ai.warned?['not seeing anything','bad']:['running','good'];
+  if(/fail|error/i.test(st))return['failed','bad'];return['off',null];
+}
+setInterval(()=>{const[a,c]=aiChipText();$('sAI').textContent=a;chip('cAI',c);if(!loaded)updateStatus(null)},700);
 
 // ---------- frame loop ----------
 const hasVFC='requestVideoFrameCallback' in HTMLVideoElement.prototype;
@@ -1116,7 +1494,7 @@ function tick(){
     else if(video.paused){drawVideo(px,PW,PH);lastImg=px.getImageData(0,0,PW,PH);draw(null,t,[])}
   }
   const now=performance.now();
-  if(now-fpsT>1000){$('sFps').textContent=frames;$('sMs').textContent=Math.round(costMs);frames=0;fpsT=now}
+  if(now-fpsT>1000){$('sFps').textContent=frames;$('sFps2').textContent=frames;chip('cFps',frames>=20?'good':frames>=12?'warn':frames?'bad':null);$('sMs').textContent=Math.round(costMs);frames=0;fpsT=now}
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
