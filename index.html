@@ -320,45 +320,67 @@ function findCandidates(img){
 // ---------- predictive tracker ----------
 // Remembers the ball's speed and direction, predicts where it should be next frame,
 // and only accepts a detection close to that prediction. Keeps guessing through short gaps.
-let trk=null,meas=[],lastSeenT=-9;
+let trk=null,meas=[],lastSeenT=-9,lastSeen={x:0,y:0},trkId=0,lastCrossT=-9;
 let bounces=[],counts={L:0,R:0},lastBounceT=-1;
 function resetTracking(){trk=null;meas=[];bg=null;prevGray=null;bounces=[];counts={L:0,R:0};lastBounceT=-1;rally={seq:[],cool:-1}}
 function predict(t){const dt=t-trk.t;return{x:trk.x+trk.vx*dt,y:trk.y+trk.vy*dt,dt}}
+function nearEnd(x){ // bats hit the ball near the ends of the table, not in the middle
+  return x<(S.x0+(S.x1-S.x0)*0.2)*PW||x>(S.x1-(S.x1-S.x0)*0.2)*PW;
+}
+function smooth(raw){ // a real ball keeps going the same way sideways, with steady steps
+  if(raw.length<4)return false;
+  const r=raw.slice(-4),dx=[];for(let i=1;i<4;i++)dx.push(r[i].x-r[i-1].x);
+  if(!(dx.every(v=>v>0.5)||dx.every(v=>v<-0.5)))return false;
+  const st=[];for(let i=1;i<4;i++)st.push(Math.hypot(r[i].x-r[i-1].x,r[i].y-r[i-1].y)/(r[i].t-r[i-1].t));
+  return Math.max(...st)/Math.min(...st)<=3&&Math.abs(r[3].x-r[0].x)/(r[3].t-r[0].t)>40;
+}
+function newTrack(b,t){trk={x:b.x,y:b.y,vx:0,vy:0,t,hits:1,ok:false,id:++trkId,raw:[{x:b.x,y:b.y,t}]};meas=[]}
 function trackStep(c,t){
   let hit=null;
   if(trk){
     const p=predict(t),sp=Math.hypot(trk.vx,trk.vy);
     const gate=14+0.5*sp*p.dt+250*p.dt+(trk.hits<3?25:0);
+    const canTurn=trk.ok&&nearEnd(trk.x);
     let bd=1e9,turned=false;
     for(const b of c){
       const dp=Math.hypot(b.x-p.x,b.y-p.y);             // where it should be if it kept going
-      const dl=Math.hypot(b.x-trk.x,b.y-trk.y)*1.15;    // near where it last was: bat hit or sharp turn
       if(dp<gate&&dp<bd){bd=dp;hit=b;turned=false}
-      if(dl<gate&&dl<bd){bd=dl;hit=b;turned=true}
+      if(canTurn){                                      // bat hit: sharp turn near where it last was
+        const dl=Math.hypot(b.x-trk.x,b.y-trk.y)*1.15;
+        if(dl<gate&&dl<bd){bd=dl;hit=b;turned=true}
+      }
     }
     if(hit){
-      const dt=Math.max(p.dt,1/240);
-      if(turned){trk.vx=(hit.x-trk.x)/dt;trk.vy=(hit.y-trk.y)/dt;trk.x=hit.x;trk.y=hit.y}
+      const dt=Math.max(p.dt,1/240),raw=trk.raw,pr=raw[raw.length-1],pr2=raw[raw.length-2];
+      // zig-zag (sideways direction flipping) away from the bats = not a ball: start again
+      if(!turned&&pr&&pr2&&(pr.x-pr2.x)*(hit.x-pr.x)<-1){newTrack(hit,t);return null}
+      if(turned){trk.vx=(hit.x-trk.x)/dt;trk.vy=(hit.y-trk.y)/dt;trk.x=hit.x;trk.y=hit.y;trk.raw=[]}
       else{trk.vx+=0.6*(hit.x-p.x)/dt;trk.vy+=0.6*(hit.y-p.y)/dt;trk.x=p.x+0.85*(hit.x-p.x);trk.y=p.y+0.85*(hit.y-p.y)}
+      trk.raw.push({x:hit.x,y:hit.y,t});if(trk.raw.length>8)trk.raw.shift();
       trk.t=t;trk.hits++;
-      if(!trk.ok&&trk.hits>=3&&Math.hypot(trk.vx,trk.vy)>25)trk.ok=true;
-      if(trk.ok){meas.push({x:hit.x,y:hit.y,t});if(meas.length>60)meas.shift();lastSeenT=t;checkBounce()}
+      if(!trk.ok&&trk.hits>=4&&smooth(trk.raw))trk.ok=true;
+      if(trk.ok){
+        const pv=meas[meas.length-1],nx=S.net*PW;
+        if(pv&&(pv.x-nx)*(hit.x-nx)<0)lastCrossT=t;   // the ball was seen crossing the net
+        meas.push({x:hit.x,y:hit.y,t});if(meas.length>60)meas.shift();
+        lastSeenT=t;lastSeen={x:hit.x,y:hit.y};checkBounce();
+      }
     }else if(t-trk.t>(trk.ok?0.3:0.12)){trk=null}
   }
   if(!trk&&c.length){
     // start a new track on the candidate nearest the middle of the table area
     const cx=(S.x0+S.x1)/2*PW,cy=S.top*PH;
-    const b=c.reduce((a,v)=>Math.hypot(v.x-cx,v.y-cy)<Math.hypot(a.x-cx,a.y-cy)?v:a);
-    trk={x:b.x,y:b.y,vx:0,vy:0,t,hits:1,ok:false};meas=[];
+    newTrack(c.reduce((a,v)=>Math.hypot(v.x-cx,v.y-cy)<Math.hypot(a.x-cx,a.y-cy)?v:a),t);
   }
   return hit;
 }
 function checkBounce(){
-  if(meas.length<3)return;
+  if(meas.length<3||!trk||trk.hits<5)return;
   const [a,b,c]=meas.slice(-3);
   if(b.t-a.t>0.15||c.t-b.t>0.15)return;
   const v1=(b.y-a.y)/(b.t-a.t),v2=(c.y-b.y)/(c.t-b.t),vxa=Math.abs(c.x-a.x)/(c.t-a.t);
-  if(!(v1>40&&v2<-40&&vxa>20&&b.t-lastBounceT>0.15))return;
+  if((b.x-a.x)*(c.x-b.x)<=0)return; // a bounce doesn't change the sideways direction
+  if(!(v1>40&&v2<-40&&vxa>60&&b.t-lastBounceT>0.15))return;
   if(S.table){
     if(b.y<S.top*PH-PH*0.08||b.y>S.bot*PH+PH*0.04)return;   // must be at table-top height
     if(b.x<S.x0*PW-PW*0.02||b.x>S.x1*PW+PW*0.02)return;     // and over the table
@@ -366,7 +388,7 @@ function checkBounce(){
   lastBounceT=b.t;
   const side=b.x<S.net*PW?'L':'R';
   counts[side]++;bounces.push({x:b.x,y:b.y,side});if(bounces.length>30)bounces.shift();
-  onBounce(side,b.t);
+  onBounce(side,b.t,trk.id);
 }
 
 // ---------- drawing ----------
@@ -415,7 +437,7 @@ function processFrame(t){
   }
   const cands=findCandidates(lastImg)||[];
   const hit=trackStep(cands,t);
-  if(rally.seq.length&&t-lastSeenT>0.7)onLost(t); // ball gone for 0.7s ends the rally
+  if(rally.seq.length&&t-lastSeenT>1.0)onLost(t); // ball gone for 1s might end the rally
   frames++;lastT=t;
   draw(hit,t,cands);
   $('sTrk').textContent=trk&&trk.ok?(hit?'Locked':'Guessing'):'Searching';
@@ -439,7 +461,7 @@ function award(side,why,t){
   game.why=`Point ${name(side)}: ${why}`;
   game.log.unshift(`${game.L}–${game.R} · ${why}`);if(game.log.length>8)game.log.pop();
   if(Math.max(game.L,game.R)>=11&&Math.abs(game.L-game.R)>=2){game.over=true;game.why=`${name(side)} wins the game ${game.L}–${game.R}!`}
-  rally={seq:[],cool:t==null?-1:t+1.0}; // ignore bounces for 1s while the ball is picked up
+  rally={seq:[],cool:t==null?-1:t+0.5}; // ignore bounces briefly after a point
   renderScore();speak();
 }
 function speak(){
@@ -456,21 +478,37 @@ function setArmed(on){
   game.why=on?`Scoring on. ${name(game.server)} to serve.`:'Scoring paused. Tap “Start scoring” when you’re ready to play.';
   renderScore();
 }
-function onBounce(side,t){
-  if(t!=null&&!armed)return; // real bounces only count once scoring is on (test buttons always work)
+// STRICT RULES: a point is only given when a real rally was clearly seen.
+//  - bounces on opposite sides only count if the ball was seen crossing the net in between
+//  - "bounced twice" needs both bounces in one unbroken flight, after a real rally
+//  - "not returned" needs a real rally AND the ball last seen off the end of the table or below it
+//  Test buttons (t == null) skip the camera checks.
+function onBounce(side,t,id){
+  if(t!=null&&!armed)return;
   if(game.over||(t!=null&&t<rally.cool))return;
-  const seq=rally.seq;
-  if(!seq.length&&side!==game.server){award(side,`serve didn't bounce on ${name(game.server).toLowerCase()}'s side first`,t);return}
-  if(seq.length&&seq[seq.length-1]===side){award(other(side),`${name(side).toLowerCase()} let it bounce twice`,t);return}
-  seq.push(side);
-  game.why=seq.length===1?`${name(game.server)} serving…`:`Rally: ${seq.length} bounces`;
-  renderScore();
+  const seq=rally.seq,b={side,t,id};
+  let last=seq[seq.length-1];
+  if(last&&t!=null&&t-last.t>2.5){seq.length=0;last=null} // old bounce, ball was dead: start fresh
+  if(!last){seq.push(b);game.why=`${name(side)} side bounce… watching the rally`;renderScore();return}
+  if(last.side!==side){
+    if(t==null||lastCrossT>last.t){seq.push(b);game.why=`Rally: ${seq.length} bounces`}
+    else{seq.splice(0,seq.length,b);game.why='Bounce ignored (no net crossing seen).'}
+    renderScore();return;
+  }
+  const sameFlight=t==null||(id===last.id&&t-last.t<1.2);
+  if(sameFlight&&(t==null||seq.length>=2)){award(other(side),`${name(side).toLowerCase()} let it bounce twice`,t);return}
+  seq.splice(0,seq.length,b);renderScore();
 }
 function onLost(t){
   const seq=rally.seq;if(!seq.length||game.over)return;
-  if(t!=null&&seq.length<2){rally={seq:[],cool:-1};game.why='Lost the ball, no point given.';renderScore();return}
   const last=seq[seq.length-1];
-  award(other(last),`${name(last).toLowerCase()} didn't return it`,t);
+  if(t!=null){
+    const off=lastSeen.x<S.x0*PW-PW*0.02||lastSeen.x>S.x1*PW+PW*0.02||lastSeen.y>S.bot*PH+PH*0.04;
+    if(seq.length<2||lastSeenT<=last.t||!off){
+      rally={seq:[],cool:-1};game.why='Lost sight of the ball, no point given.';renderScore();return;
+    }
+  }
+  award(other(last.side),`${name(last.side).toLowerCase()} didn't return it`,t);
 }
 function renderScore(){
   for(const s of['L','R']){
@@ -489,6 +527,7 @@ $('undo').addEventListener('click',()=>{if(!hist.length)return;game=JSON.parse(h
 $('newg').addEventListener('click',()=>{const f=game.first;game={L:0,R:0,first:f,server:f,over:false,log:[],why:'New game.'};hist=[];rally={seq:[],cool:-1};renderScore()});
 $('swap').addEventListener('click',()=>{game.first=other(game.first);game.server=serverFor(game);rally={seq:[],cool:-1};renderScore()});
 $('arm').addEventListener('click',()=>{
+  if(!armed&&!S.table){game.why='Waiting to find the table. Get the whole table in shot, or set it in “Manual adjust”.';renderScore();return}
   if(!armed&&S.ball==='tap'&&!S.picked){game.why='Hold the ball still in view and tap it on the video first.';renderScore();return}
   setArmed(!armed);
 });
