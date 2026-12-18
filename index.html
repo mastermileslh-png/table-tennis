@@ -82,6 +82,7 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 <div class="pl L" id="pL"><h2>Left</h2><div class="sc" id="gL">0</div><div class="srv" id="vL"></div><button class="sec" data-pt="L">+1</button></div>
 <div class="pl R" id="pR"><h2>Right</h2><div class="sc" id="gR">0</div><div class="srv" id="vR"></div><button class="sec" data-pt="R">+1</button></div>
 </div>
+<button id="voice" class="sec" style="width:100%;justify-content:center;margin-top:10px">Turn on voice scoring</button>
 <div id="why">Waiting.</div>
 <ol id="log" reversed></ol>
 
@@ -702,6 +703,37 @@ $('arm').addEventListener('click',()=>{
   if(!armed&&S.ball==='tap'&&!S.picked){game.why='Hold the ball still in view and tap it on the video first.';renderScore();return}
   setArmed(!armed);
 });
+// ---------- voice scoring ----------
+// Say "point left", "point right", "undo", "new game" or "score". Needs the word "point" for points,
+// so normal chatting doesn't change the score.
+let rec=null,voiceOn=false;
+function heard(txt){
+  txt=txt.toLowerCase();
+  if(/\b(undo|take (it|that) back|cancel)\b/.test(txt)){$('undo').click();return}
+  if(/new game/.test(txt)){$('newg').click();return}
+  if(/\bscore\b/.test(txt)&&!/point/.test(txt)){speakScore();return}
+  if(/point/.test(txt)){
+    const l=/\bleft\b/.test(txt),r=/\bright\b/.test(txt);
+    if(l&&!r)award('L','called by voice',null);
+    else if(r&&!l)award('R','called by voice',null);
+    else{game.why=`Heard “${txt}” — say “point left” or “point right”.`;renderScore()}
+  }
+}
+function speakScore(){
+  try{const s=game.server;speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(`${game[s]}, ${game[other(s)]}`))}catch(e){}
+}
+$('voice').addEventListener('click',()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(voiceOn){voiceOn=false;try{rec&&rec.stop()}catch(e){};$('voice').textContent='Turn on voice scoring';$('voice').classList.add('sec');return}
+  if(!SR){game.why='Voice scoring isn’t supported in this browser. Use Chrome.';renderScore();return}
+  rec=new SR();rec.lang='en-GB';rec.continuous=true;rec.interimResults=false;
+  rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)heard(e.results[i][0].transcript)};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){voiceOn=false;$('voice').textContent='Turn on voice scoring';$('voice').classList.add('sec');game.why='Microphone blocked. Allow microphone access for this page in Chrome.';renderScore()}};
+  rec.onend=()=>{if(voiceOn)try{rec.start()}catch(e){}}; // Chrome stops listening after a pause: start again
+  try{rec.start();voiceOn=true;$('voice').textContent='Voice scoring on — say “point left” / “point right”';$('voice').classList.remove('sec');
+    game.why='Listening. Say “point left”, “point right”, “undo” or “score”.';renderScore()}catch(e){}
+});
+
 paintSwatch();
 const boot=d=>{if(d&&d.game){game=d.game;hist=d.hist||[]}setArmed(false)};
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
