@@ -35,7 +35,9 @@ header p{margin:4px 0 0;color:var(--mut)}
 main{max-width:1000px;margin:auto;padding:0 16px 32px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;max-height:70vh;margin:auto;display:grid;place-items:center}
-#view{width:100%;height:100%;object-fit:contain;display:block;touch-action:manipulation}
+#live{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+#view{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;touch-action:manipulation}
+#live.mirror{transform:scaleX(-1)}
 #empty{position:absolute;inset:0;display:grid;place-items:center;color:#9fb0d3;text-align:center;padding:16px;pointer-events:none}
 .status{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 2px 0;font-size:14px;color:var(--mut)}
 .status b{color:var(--ink);font-weight:600}
@@ -66,6 +68,7 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 </style>
 <main>
 <div class="stage">
+<video id="live" muted playsinline></video>
 <canvas id="view" width="960" height="540"></canvas>
 <div id="empty">Prop your phone side-on to the table, level with the net, then tap Start.</div>
 </div>
@@ -143,7 +146,7 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 <button class="sec" data-sim="R">Test: bounce right</button>
 <button class="sec" data-sim="lost">Test: ball lost</button>
 </div>
-<div class="status" style="margin:0"><span>Bounces <b id="sB">0 / 0</b></span><span><b id="sFps">0</b> fps</span><span hidden id="sCand"></span></div>
+<div class="status" style="margin:0"><span>Bounces <b id="sB">0 / 0</b></span><span><b id="sFps">0</b> fps</span><span>work <b id="sMs">0</b> ms/frame</span><span hidden id="sCand"></span></div>
 <ol id="log" reversed></ol>
 </div>
 </details>
@@ -155,7 +158,7 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 <script>
 {
 const $=id=>document.getElementById(id);
-const video=document.createElement('video');
+const video=$('live'); // shown directly, so the picture stays smooth whatever the tracking is doing
 video.muted=true;video.playsInline=true;video.loop=true;
 const view=$('view'),vx=view.getContext('2d');
 const proc=document.createElement('canvas'),px=proc.getContext('2d',{willReadFrequently:true});
@@ -188,6 +191,7 @@ function drawVideo(ctx,w,h){
   else ctx.drawImage(video,0,0,w,h);
 }
 function sizeTo(){
+  video.classList.toggle('mirror',live&&facing==='user');
   const ar=video.videoWidth/video.videoHeight||16/9;
   document.querySelector('.stage').style.aspectRatio=String(ar); // match the camera's shape so nothing looks squashed
   PH=Math.round(PW/ar);N=PW*PH;proc.width=PW;proc.height=PH;
@@ -631,7 +635,7 @@ function learnFromBounce(b){
 // ---------- drawing ----------
 function draw(hit,t,cands){
   const W=view.width,H=view.height,sx=W/PW,sy=H/PH;
-  drawVideo(vx,W,H);
+  vx.clearRect(0,0,W,H); // the video shows through; only draw the tracking on top
   if(S.table){
     const yl=x=>(S.top*PH+S.slope*(x-PW/2))*sy;
     vx.strokeStyle='rgba(90,170,255,.95)';vx.lineWidth=5;
@@ -665,7 +669,16 @@ function draw(hit,t,cands){
 }
 
 // ---------- per-frame work ----------
+let costMs=0,frameNo=0;
 function processFrame(t){
+  // if the phone is struggling, analyse every 2nd or 3rd frame instead of falling behind
+  frameNo++;const every=costMs>45?3:costMs>26?2:1;
+  if(frameNo%every)return;
+  const c0=performance.now();
+  processFrameNow(t);
+  costMs=costMs*0.9+(performance.now()-c0)*0.1;
+}
+function processFrameNow(t){
   if(t<lastT-0.05)resetTracking(); // video looped
   drawVideo(px,PW,PH);
   lastImg=px.getImageData(0,0,PW,PH);
@@ -732,9 +745,9 @@ $('aiGo').addEventListener('click',async()=>{
 async function aiLoop(){
   while(ai.on){
     if(!loaded||video.readyState<2||video.paused){await new Promise(r=>setTimeout(r,200));continue}
-    const t0=live?performance.now()/1000:video.currentTime;
+    const t0=live?performance.now()/1000:video.currentTime,started=performance.now();
     try{
-      const bmp=await createImageBitmap(video);
+      const bmp=await createImageBitmap(video,{resizeWidth:640,resizeHeight:Math.round(640*(video.videoHeight||9)/(video.videoWidth||16)),resizeQuality:'low'});
       const vw=bmp.width,vh=bmp.height;
       const res=await ai.engine.infer(ai.worker,bmp);
       try{bmp.close&&bmp.close()}catch(e){}
@@ -753,6 +766,7 @@ async function aiLoop(){
         ai.det={x,y,t:t0,conf:best.conf};ai.last=ai.det;
       }
       ai.n++;
+      const rest=100-(performance.now()-started);if(rest>0)await new Promise(r=>setTimeout(r,rest)); // max ~10 checks a second
     }catch(err){$('aiStat').textContent='AI error: '+(err&&err.message||err);await new Promise(r=>setTimeout(r,500))}
     const now=performance.now();if(now-ai.nT>1000){$('aiFps').textContent=ai.n;ai.n=0;ai.nT=now}
   }
@@ -761,11 +775,11 @@ async function aiLoop(){
 let rackets=[],aiTableHits=[];
 async function aiLoop2(){
   while(ai.on&&ai.worker2!=null){
-    await new Promise(r=>setTimeout(r,220));
+    await new Promise(r=>setTimeout(r,S.how==='AI'?450:300)); // check less often once the table is found
     if(!loaded||video.readyState<2||video.paused||moving)continue;
     const t0=live?performance.now()/1000:video.currentTime;
     try{
-      const bmp=await createImageBitmap(video),vw=bmp.width,vh=bmp.height;
+      const bmp=await createImageBitmap(video,{resizeWidth:640,resizeHeight:Math.round(640*(video.videoHeight||9)/(video.videoWidth||16)),resizeQuality:'low'}),vw=bmp.width,vh=bmp.height;
       const res=await ai.engine.infer(ai.worker2,bmp);try{bmp.close&&bmp.close()}catch(e){}
       const preds=Array.isArray(res)?res:(res?.predictions||[]);
       const conv=b=>{let x=b.x/vw*PW;if(live&&facing==='user')x=PW-x;return{x,y:b.y/vh*PH,w:(b.width||0)/vw*PW,h:(b.height||0)/vh*PH}};
@@ -983,7 +997,7 @@ function tick(){
     else if(video.paused){drawVideo(px,PW,PH);lastImg=px.getImageData(0,0,PW,PH);draw(null,t,[])}
   }
   const now=performance.now();
-  if(now-fpsT>1000){$('sFps').textContent=frames;frames=0;fpsT=now}
+  if(now-fpsT>1000){$('sFps').textContent=frames;$('sMs').textContent=Math.round(costMs);frames=0;fpsT=now}
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
