@@ -103,6 +103,7 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 <button class="sec" id="swap">Swap first server</button>
 </div>
 <label class="chk"><input id="say" type="checkbox" checked>Say the score out loud</label>
+<label class="chk"><input id="strict" type="checkbox">Strict scoring (only score when every part of the rally was seen)</label>
 
 <h3>Camera and ball</h3>
 <div class="bar" style="margin:0">
@@ -993,9 +994,15 @@ function onBounce(side,t,id){
   if(last.side!==side){
     // crossed the net: seen crossing, or picked up again on the far side already heading away from the net
     const away=id!==last.id&&trk&&(side==='R'?trk.vx>60*K:trk.vx<-60*K)&&t-last.t<1.6;
-    if(t==null||lastCrossT>last.t||away){seq.push(b);game.why=`Rally: ${seq.length} bounces`}
+    const timed=!$('strict').checked&&t-last.t>0.25&&t-last.t<1.8; // forgiving: a well-timed bounce on the other side means it crossed
+    if(t==null||lastCrossT>last.t||away||timed){seq.push(b);game.why=`Rally: ${seq.length} bounces`}
     else{seq.splice(0,seq.length,b);game.why='Bounce ignored (no net crossing seen).'}
     renderScore();return;
+  }
+  // forgiving: two bounces on the same side 0.6-1.8s apart = it went over and came back, and we missed
+  // the bounce on the far side. Fill that bounce in and carry on with the rally.
+  if(t!=null&&!$('strict').checked&&t-last.t>=0.6&&t-last.t<=1.8){
+    seq.push({side:other(side),t:(last.t+t)/2,id:-1,guessed:true},b);game.why=`Rally: ${seq.length} bounces`;renderScore();return;
   }
   const sameFlight=t==null||(id===last.id&&t-last.t<1.2);
   if(sameFlight&&(t==null||seq.length>=2)){award(other(side),`${name(side)} let it bounce twice`,t);return}
@@ -1011,7 +1018,8 @@ function onLost(t){
     const B=rallyBall,L=(S.x1-S.x0)*PW,inL=B.x<S.x0*PW+L*0.2,inR=B.x>S.x1*PW-L*0.2;
     const off=B.x<S.x0*PW-PW*0.02||B.x>S.x1*PW+PW*0.02||B.y>S.bot*PH+PH*0.04||
       (inL&&B.vx<-60*K)||(inR&&B.vx>60*K);
-    if(seq.length<2||B.t<=last.t||!off){
+    const forgiving=!$('strict').checked&&seq.length>=2&&t-last.t<4; // after a proper rally, the ball vanishing = the point ended
+    if(seq.length<2||((B.t<=last.t||!off)&&!forgiving)){
       rally={seq:[],cool:-1};game.why='Lost sight of the ball, no point given.';renderScore();return;
     }
   }
