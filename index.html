@@ -69,6 +69,7 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 <span>Ball: <b id="sTrk">–</b></span>
 <span>Bounces <b id="sB">0 / 0</b></span>
 <span><b id="sFps">0</b> fps</span>
+<span id="aiBadge" hidden>AI: <b id="aiFps">0</b>/s</span>
 <span hidden id="sCand"></span>
 </div>
 
@@ -116,6 +117,12 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 <button class="sec" id="newg">New game</button>
 <button class="sec" id="swap">Swap first server</button>
 </div>
+<h3>AI ball detection (Roboflow)</h3>
+<p style="margin:0;font-size:14px;color:var(--mut)">Paste your Roboflow <b>publishable key</b> (starts with rf_) and a ping pong ball <b>model ID</b> from Roboflow Universe, then tap Start AI. The AI finds the ball; the tracker and scoring rules do the rest.</p>
+<label style="grid-template-columns:7em minmax(0,1fr)">Publishable key<input id="aiKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="rf_..." style="font-size:16px;min-height:40px"></label>
+<label style="grid-template-columns:7em minmax(0,1fr)">Model ID<input id="aiModel" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="workspace/model-name or project/1" style="font-size:16px;min-height:40px"></label>
+<label style="grid-template-columns:7em minmax(0,1fr) 3em">AI confidence<input id="aiConf" type="range" min="10" max="90" value="40"><output id="aiConfO">40%</output></label>
+<div class="bar" style="margin:0;align-items:center"><button class="sec" id="aiGo">Start AI</button><span id="aiStat" style="font-size:14px;color:var(--mut)">AI off</span></div>
 <h3>Test scoring without the camera</h3>
 <div class="bar" style="margin:0">
 <button class="sec" data-sim="L">Bounce left</button>
@@ -586,6 +593,7 @@ function draw(hit,t,cands){
     vx.strokeStyle='#ff7a1a';vx.lineWidth=3;if(!hit)vx.setLineDash([5,5]);
     vx.beginPath();vx.arc(p.x*sx,p.y*sy,14,0,7);vx.stroke();vx.setLineDash([]);
   }
+  if(ai.on&&ai.last&&t-ai.last.t<0.5){vx.strokeStyle='#ffe14d';vx.lineWidth=2;vx.strokeRect(ai.last.x*sx-12,ai.last.y*sy-12,24,24)}
   vx.font='bold 22px Barlow, sans-serif';vx.fillStyle='rgba(0,0,0,.55)';
   vx.fillRect(8,8,70,32);vx.fillRect(W-78,8,70,32);
   vx.fillStyle='#41d17a';vx.fillText('L '+game.L,16,31);
@@ -601,6 +609,7 @@ function processFrame(t){
     tableAt=t;
     if(!findTable(lastImg))$('tstat').textContent='Table: still looking… (it can also learn the table from your first few bounces, or tap it)';
   }
+  useAI(t);
   let pred=null;
   if(trk){const p=predict(t);pred={x:p.x,y:p.y,r:gateOf(trk,p.dt)}}
   const cands=findCandidates(lastImg,pred)||[];
@@ -610,6 +619,80 @@ function processFrame(t){
   draw(hit,t,cands);
   $('sTrk').textContent=trk&&trk.ok?(hit?'Locked':'Guessing'):'Searching';
   $('sB').textContent=counts.L+' / '+counts.R;$('sCand').textContent=cands.length;
+}
+
+// ---------- AI ball detection (Roboflow inferencejs) ----------
+// The AI looks at whole camera frames (as fast as the phone allows, often 5-20 a second) and says
+// "the ball is here". That instantly gives the tracker the ball, and the tracker fills in every frame between.
+let ai={on:false,busy:false,engine:null,worker:null,det:null,n:0,nT:performance.now(),conf:0.4};
+bindRange('aiConf','aiConfO',v=>(ai.conf=v/100,v+'%'));
+try{$('aiKey').value=localStorage.getItem('aiKey')||'';$('aiModel').value=localStorage.getItem('aiModel')||''}catch(e){}
+function loadScript(src){return new Promise((ok,bad)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>bad(new Error('could not load '+src));document.head.append(s)})}
+async function getEngineClass(){
+  let C=window.inferencejs?.InferenceEngine||window.InferenceEngine;
+  if(!C){try{await loadScript('https://cdn.jsdelivr.net/npm/inferencejs');C=window.inferencejs?.InferenceEngine||window.InferenceEngine}catch(e){}}
+  if(!C){const m=await import('https://cdn.jsdelivr.net/npm/inferencejs/+esm');C=m.InferenceEngine||m.default?.InferenceEngine}
+  if(!C)throw new Error('AI library did not load');
+  return C;
+}
+$('aiGo').addEventListener('click',async()=>{
+  if(ai.on){ai.on=false;try{ai.engine&&ai.worker!=null&&ai.engine.stopWorker(ai.worker)}catch(e){};ai.worker=null;$('aiGo').textContent='Start AI';$('aiStat').textContent='AI off';$('aiBadge').hidden=true;return}
+  const key=$('aiKey').value.trim(),model=$('aiModel').value.trim().replace(/^https?:\/\/[^/]+\//,'').replace(/\/model\//,'/');
+  if(!key||!model){$('aiStat').textContent='Fill in both boxes first.';return}
+  try{localStorage.setItem('aiKey',key);localStorage.setItem('aiModel',model)}catch(e){}
+  $('aiStat').textContent='Loading AI… (first time can take a minute)';$('aiGo').disabled=true;
+  try{
+    const C=await getEngineClass();ai.engine=ai.engine||new C();
+    const parts=model.split('/'),last=parts[parts.length-1];
+    if(/^\d+$/.test(last)&&parts.length>=2)ai.worker=await ai.engine.startWorker(parts[parts.length-2],Number(last),key); // project/version
+    else if(ai.engine.startWorkerByModelId)ai.worker=await ai.engine.startWorkerByModelId(model,key);                   // workspace/model-id
+    else throw new Error('use the project/version form of the model ID, e.g. pingpong-2/1');
+    ai.on=true;$('aiGo').textContent='Stop AI';$('aiStat').textContent='AI running ✓';$('aiBadge').hidden=false;
+    aiLoop();
+  }catch(err){
+    $('aiStat').textContent='AI failed to start: '+(err&&err.message||err)+'. Check the key and model ID (some model types don’t run in browsers; try another).';
+  }
+  $('aiGo').disabled=false;
+});
+async function aiLoop(){
+  while(ai.on){
+    if(!loaded||video.readyState<2||video.paused){await new Promise(r=>setTimeout(r,200));continue}
+    const t0=live?performance.now()/1000:video.currentTime;
+    try{
+      const bmp=await createImageBitmap(video);
+      const vw=bmp.width,vh=bmp.height;
+      const res=await ai.engine.infer(ai.worker,bmp);
+      try{bmp.close&&bmp.close()}catch(e){}
+      const preds=Array.isArray(res)?res:(res?.predictions||[]);
+      let best=null;
+      for(const p of preds){
+        const conf=p.confidence??p.score??0,cls=String(p.class??p.label??'');
+        if(conf<ai.conf)continue;
+        if(preds.some(q=>/ball/i.test(String(q.class??'')))&&!/ball/i.test(cls))continue; // multi-class models: only the ball
+        const b=p.bbox||p,bx=b.x,by=b.y;if(bx==null||by==null)continue;
+        if(!best||conf>best.conf)best={conf,x:bx,y:by};
+      }
+      if(best){
+        let x=best.x/vw*PW,y=best.y/vh*PH;
+        if(live&&facing==='user')x=PW-x;   // match the mirrored front-camera view
+        ai.det={x,y,t:t0,conf:best.conf};ai.last=ai.det;
+      }
+      ai.n++;
+    }catch(err){$('aiStat').textContent='AI error: '+(err&&err.message||err);await new Promise(r=>setTimeout(r,500))}
+    const now=performance.now();if(now-ai.nT>1000){$('aiFps').textContent=ai.n;ai.n=0;ai.nT=now}
+  }
+}
+// Use a fresh AI sighting: start or correct the tracker with it
+function useAI(t){
+  const d=ai.det;if(!d||!ai.on)return;ai.det=null;
+  if(t-d.t>0.35)return; // too old
+  if(trk&&trk.ok){
+    const p=predict(d.t),dd=Math.hypot(d.x-p.x,d.y-p.y);
+    if(dd<gateOf(trk,Math.abs(p.dt))*1.5)return;           // tracker agrees with the AI: carry on
+  }
+  // tracker has no ball, or is following the wrong thing: trust the AI
+  trk=mkTrack({x:d.x,y:d.y},d.t);trk.ok=true;trk.hits=4;trk.ai=true;meas=[];tent=[];
+  lastSeenT=Math.max(lastSeenT,d.t);
 }
 
 // ---------- scoring engine ----------
