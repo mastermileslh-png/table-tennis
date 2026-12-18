@@ -48,6 +48,10 @@ main{max-width:1000px;margin:auto;padding:0 16px 32px}
 #why{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-weight:600}
 .main3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
 .main3 button{justify-content:center;padding:0 8px}
+.pl{cursor:pointer;user-select:none}.pl:active{transform:scale(.98)}
+.hint{margin:8px 2px 0;font-size:14px;color:var(--mut)}
+details.more{background:transparent;padding:0;border:0;margin:0}
+#voice.on{background:var(--acc);color:#1a0b00;border-color:var(--acc)}
 #log{margin:6px 0 0;padding-left:20px;color:var(--mut);font-size:14px}
 details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 12px;margin-top:8px}
 summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
@@ -62,75 +66,85 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 <main>
 <div class="stage">
 <canvas id="view" width="960" height="540"></canvas>
-<div id="empty">Prop your phone side-on to the table, level with the net, then tap “Start camera”.</div>
+<div id="empty">Prop your phone side-on to the table, level with the net, then tap Start.</div>
 </div>
 <div class="status">
-<span id="tstat">Table: not looked for yet.</span>
+<span id="tstat">Table: –</span>
 <span>Ball: <b id="sTrk">–</b></span>
-<span>Bounces <b id="sB">0 / 0</b></span>
-<span><b id="sFps">0</b> fps</span>
-<span id="aiBadge" hidden>AI: <b id="aiFps">0</b>/s</span>
-<span hidden id="sCand"></span>
+<span id="aiBadge" hidden>AI on (<b id="aiFps">0</b>/s)</span>
 </div>
 
 <div class="main3">
-<button id="cam">Start camera</button>
-<button id="arm" class="sec">Start scoring</button>
+<button id="go">Start</button>
 <button id="undo" class="sec">Undo</button>
+<button id="voice" class="sec">Voice: off</button>
 </div>
 
 <div class="board">
-<div class="pl L" id="pL"><h2>Left</h2><div class="sc" id="gL">0</div><div class="srv" id="vL"></div><button class="sec" data-pt="L">+1</button></div>
-<div class="pl R" id="pR"><h2>Right</h2><div class="sc" id="gR">0</div><div class="srv" id="vR"></div><button class="sec" data-pt="R">+1</button></div>
+<div class="pl L" id="pL" data-pt="L" role="button" tabindex="0"><h2>Left</h2><div class="sc" id="gL">0</div><div class="srv" id="vL"></div></div>
+<div class="pl R" id="pR" data-pt="R" role="button" tabindex="0"><h2>Right</h2><div class="sc" id="gR">0</div><div class="srv" id="vR"></div></div>
 </div>
-<button id="voice" class="sec" style="width:100%;justify-content:center;margin-top:10px">Turn on voice scoring</button>
+<p class="hint">Tap a score to add a point. With Voice on, say “point left” or “point right”.</p>
 <div id="why">Waiting.</div>
-<ol id="log" reversed></ol>
 
 <details>
 <summary>Settings</summary>
 <div class="ctl">
-<h3>Camera</h3>
+<h3>Game</h3>
+<div class="bar" style="margin:0">
+<button class="sec" id="newg">New game</button>
+<button class="sec" id="swap">Swap first server</button>
+</div>
+<label class="chk"><input id="say" type="checkbox" checked>Say the score out loud</label>
+
+<h3>Camera and ball</h3>
 <div class="bar" style="margin:0">
 <button class="sec" id="flip">Switch to front camera</button>
-<label class="btn sec">Load a video instead<input id="file" type="file" accept="video/*" hidden></label>
-<button id="play" class="sec" disabled>Play</button>
 </div>
-<h3>Ball colour</h3>
 <div class="bar" style="margin:0">
-<button class="sec on" data-ball="white">White</button>
-<button class="sec" data-ball="orange">Orange</button>
-<button class="sec" data-ball="tap">Tap the ball <span id="swatch"></span></button>
+<button class="sec on" data-ball="white">White ball</button>
+<button class="sec" data-ball="orange">Orange ball</button>
 </div>
+
 <h3>Table</h3>
 <div class="bar" style="margin:0">
 <button class="sec" id="findT">Find table again</button>
 <button class="sec" id="tapT">Tap the table</button>
 </div>
+
+<h3>AI ball detection</h3>
+<label style="grid-template-columns:7em minmax(0,1fr)">Publishable key<input id="aiKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="rf_..." style="font-size:16px;min-height:40px"></label>
+<label style="grid-template-columns:7em minmax(0,1fr)">Model ID<input id="aiModel" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="project/1" style="font-size:16px;min-height:40px"></label>
+<div class="bar" style="margin:0;align-items:center"><button class="sec" id="aiGo">Start AI</button><span id="aiStat" style="font-size:14px;color:var(--mut)">AI off</span></div>
+<p style="margin:0;font-size:14px;color:var(--mut)">Once it's set up, AI starts by itself when you tap Start.</p>
+
+<details class="more">
+<summary>More (fine-tuning and testing)</summary>
+<div class="ctl">
+<label>AI confidence<input id="aiConf" type="range" min="10" max="90" value="40"><output id="aiConfO">40%</output></label>
 <label>Net position<input id="net" type="range" min="10" max="90" value="50"><output id="netO">50%</output></label>
 <label>Table height<input id="tab" type="range" min="5" max="95" value="60"><output id="tabO">60%</output></label>
+<div class="bar" style="margin:0">
+<button class="sec" data-ball="tap">Tap the ball to set its colour <span id="swatch"></span></button>
+</div>
 <label>Tap colour match<input id="tol" type="range" min="20" max="160" value="70"><output id="tolO">70</output></label>
+<div class="bar" style="margin:0">
+<label class="btn sec">Load a video<input id="file" type="file" accept="video/*" hidden></label>
+<button id="play" class="sec" disabled>Play</button>
+</div>
 <label>Video speed<input id="spd" type="range" min="0.1" max="1" step="0.05" value="1"><output id="spdO">1×</output></label>
-<h3>Game</h3>
-<label class="chk"><input id="say" type="checkbox" checked>Say the score out loud</label>
 <div class="bar" style="margin:0">
-<button class="sec" id="newg">New game</button>
-<button class="sec" id="swap">Swap first server</button>
+<button class="sec" data-sim="L">Test: bounce left</button>
+<button class="sec" data-sim="R">Test: bounce right</button>
+<button class="sec" data-sim="lost">Test: ball lost</button>
 </div>
-<h3>AI ball detection (Roboflow)</h3>
-<p style="margin:0;font-size:14px;color:var(--mut)">Paste your Roboflow <b>publishable key</b> (starts with rf_) and a ping pong ball <b>model ID</b> from Roboflow Universe, then tap Start AI. The AI finds the ball; the tracker and scoring rules do the rest.</p>
-<label style="grid-template-columns:7em minmax(0,1fr)">Publishable key<input id="aiKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="rf_..." style="font-size:16px;min-height:40px"></label>
-<label style="grid-template-columns:7em minmax(0,1fr)">Model ID<input id="aiModel" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="workspace/model-name or project/1" style="font-size:16px;min-height:40px"></label>
-<label style="grid-template-columns:7em minmax(0,1fr) 3em">AI confidence<input id="aiConf" type="range" min="10" max="90" value="40"><output id="aiConfO">40%</output></label>
-<div class="bar" style="margin:0;align-items:center"><button class="sec" id="aiGo">Start AI</button><span id="aiStat" style="font-size:14px;color:var(--mut)">AI off</span></div>
-<h3>Test scoring without the camera</h3>
-<div class="bar" style="margin:0">
-<button class="sec" data-sim="L">Bounce left</button>
-<button class="sec" data-sim="R">Bounce right</button>
-<button class="sec" data-sim="lost">Ball lost</button>
-</div>
+<div class="status" style="margin:0"><span>Bounces <b id="sB">0 / 0</b></span><span><b id="sFps">0</b> fps</span><span hidden id="sCand"></span></div>
+<ol id="log" reversed></ol>
 </div>
 </details>
+</div>
+</details>
+<div hidden><button id="cam"></button><button id="arm"></button></div>
 </main>
 
 <script>
@@ -179,7 +193,7 @@ function sizeTo(){
 }
 function stopCam(){
   if(stream)stream.getTracks().forEach(t=>t.stop());
-  stream=null;live=false;$('cam').textContent='Start camera';
+  stream=null;live=false;$('cam').textContent='Start camera';$('go').textContent='Start';$('go').classList.remove('sec');
   try{wake&&wake.release()}catch(e){}wake=null;
 }
 let facing='environment'; // back camera first; "Switch camera" flips to the front one and back
@@ -188,13 +202,13 @@ async function startCam(){
   try{
     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
   }catch(err){
-    stream=null;live=false;$('cam').textContent='Start camera';
+    stream=null;live=false;$('cam').textContent='Start camera';$('go').textContent='Start';$('go').classList.remove('sec');
     $('empty').style.display='grid';
     $('empty').textContent='The camera is blocked here. Open this page from its own web address (your GitHub Pages link) in Chrome and allow camera access.';
     return;
   }
   video.removeAttribute('src');video.srcObject=stream;live=true;
-  $('cam').textContent='Stop camera';$('play').disabled=true;$('play').textContent='Play';
+  $('cam').textContent='Stop camera';$('go').textContent='Stop';$('go').classList.add('sec');$('play').disabled=true;$('play').textContent='Play';
   video.onloadedmetadata=()=>{sizeTo();video.play().catch(()=>{})};
   if(!wake){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
 }
@@ -226,7 +240,7 @@ view.addEventListener('click',e=>{
   const x=Math.min(PW-1,Math.round(cx*PW)),y=Math.min(PH-1,Math.round(cy*PH)),d=lastImg.data;
   if(tapTable||!S.table){ // tapping the table
     tapTable=false;tableSearch=false;
-    if(tableFromTap(lastImg,x,y))$('tstat').textContent='Table: found ✓ (from your tap)';
+    if(tableFromTap(lastImg,x,y))$('tstat').textContent='Table ✓';
     else $('tstat').textContent='Table: couldn’t work it out from there. Try tapping the middle of the table top.';
     return;
   }
@@ -292,7 +306,7 @@ function setTable(e,how){
   S.table=true;S.manual=false;S.how=how;tableSearch=false;
   $('net').value=Math.round(S.net*100);$('netO').textContent=$('net').value+'%';
   $('tab').value=Math.round(S.top*100);$('tabO').textContent=$('tab').value+'%';
-  $('tstat').textContent='Table: found ✓ ('+how+')';
+  $('tstat').textContent='Table ✓';
   return true;
 }
 function applyTable(pts){const e=extents(pts);return e?setTable(e,'from your tap'):false}
@@ -607,7 +621,7 @@ function processFrame(t){
   lastImg=px.getImageData(0,0,PW,PH);
   if(tableSearch&&!S.manual&&t-tableAt>1){   // look for the table every second until found
     tableAt=t;
-    if(!findTable(lastImg))$('tstat').textContent='Table: still looking… (it can also learn the table from your first few bounces, or tap it)';
+    if(!findTable(lastImg))$('tstat').textContent='Table: looking… (or tap it)';
   }
   useAI(t);
   let pred=null;
@@ -636,7 +650,7 @@ async function getEngineClass(){
   return C;
 }
 $('aiGo').addEventListener('click',async()=>{
-  if(ai.on){ai.on=false;try{ai.engine&&ai.worker!=null&&ai.engine.stopWorker(ai.worker)}catch(e){};ai.worker=null;$('aiGo').textContent='Start AI';$('aiStat').textContent='AI off';$('aiBadge').hidden=true;return}
+  if(ai.on){ai.on=false;try{localStorage.setItem('aiOn','0')}catch(e){};try{ai.engine&&ai.worker!=null&&ai.engine.stopWorker(ai.worker)}catch(e){};ai.worker=null;$('aiGo').textContent='Start AI';$('aiStat').textContent='AI off';$('aiBadge').hidden=true;return}
   const key=$('aiKey').value.trim(),model=$('aiModel').value.trim().replace(/^https?:\/\/[^/]+\//,'').replace(/\/model\//,'/');
   if(!key||!model){$('aiStat').textContent='Fill in both boxes first.';return}
   try{localStorage.setItem('aiKey',key);localStorage.setItem('aiModel',model)}catch(e){}
@@ -647,7 +661,7 @@ $('aiGo').addEventListener('click',async()=>{
     if(/^\d+$/.test(last)&&parts.length>=2)ai.worker=await ai.engine.startWorker(parts[parts.length-2],Number(last),key); // project/version
     else if(ai.engine.startWorkerByModelId)ai.worker=await ai.engine.startWorkerByModelId(model,key);                   // workspace/model-id
     else throw new Error('use the project/version form of the model ID, e.g. pingpong-2/1');
-    ai.on=true;$('aiGo').textContent='Stop AI';$('aiStat').textContent='AI running ✓';$('aiBadge').hidden=false;
+    ai.on=true;try{localStorage.setItem('aiOn','1')}catch(e){};$('aiGo').textContent='Stop AI';$('aiStat').textContent='AI running ✓';$('aiBadge').hidden=false;
     aiLoop();
   }catch(err){
     $('aiStat').textContent='AI failed to start: '+(err&&err.message||err)+'. Check the key and model ID (some model types don’t run in browsers; try another).';
@@ -726,7 +740,7 @@ function setArmed(on){
   armed=on;rally={seq:[],cool:-1};
   $('arm').textContent=on?'Pause scoring':'Start scoring';
   $('arm').classList.toggle('sec',!on);
-  game.why=on?(S.table?`Scoring on. ${name(game.server)} to serve.`:'Scoring on. Hit a few warm-up balls so it can learn the table.'):'Scoring paused. Tap “Start scoring” when you’re ready.';
+  game.why=on?(S.table?`Ready. ${name(game.server)} to serve.`:'Ready. Hit a few warm-up balls so it can learn the table.'):'Tap Start when you’re ready to play.';
   renderScore();
 }
 // STRICT RULES: a point is only given when a real rally was clearly seen.
@@ -777,7 +791,7 @@ function renderScore(){
   for(const l of game.log){const li=document.createElement('li');li.textContent=l;$('log').append(li)}
   window.claude?.hot?.snapshot?.(()=>({game,hist}));
 }
-document.querySelectorAll('[data-pt]').forEach(b=>b.addEventListener('click',()=>award(b.dataset.pt,'added by hand',null)));
+document.querySelectorAll('[data-pt]').forEach(b=>{b.addEventListener('click',()=>award(b.dataset.pt,'added by hand',null));b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();award(b.dataset.pt,'added by hand',null)}})});
 document.querySelectorAll('[data-sim]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.sim;if(v==='lost')onLost(null);else onBounce(v,null)}));
 $('undo').addEventListener('click',()=>{if(!hist.length)return;game=JSON.parse(hist.pop());game.why='Last point undone.';rally={seq:[],cool:-1};renderScore()});
 $('newg').addEventListener('click',()=>{const f=game.first;game={L:0,R:0,first:f,server:f,over:false,log:[],why:'New game.'};hist=[];rally={seq:[],cool:-1};renderScore()});
@@ -786,6 +800,16 @@ $('arm').addEventListener('click',()=>{
   if(!armed&&S.ball==='tap'&&!S.picked){game.why='Hold the ball still in view and tap it on the video first.';renderScore();return}
   setArmed(!armed);
 });
+// ---------- the one Start button: camera + scoring (+ AI if it's set up) ----------
+$('go').addEventListener('click',async()=>{
+  if(live){stopCam();if(armed)setArmed(false);return}
+  await startCam();
+  if(!live)return;
+  if(!armed)setArmed(true);
+  let want='1';try{want=localStorage.getItem('aiOn')??'1'}catch(e){}
+  if(!ai.on&&want!=='0'&&$('aiKey').value.trim()&&$('aiModel').value.trim())$('aiGo').click();
+});
+
 // ---------- voice scoring ----------
 // Say "point left", "point right", "undo", "new game" or "score". Needs the word "point" for points,
 // so normal chatting doesn't change the score.
@@ -807,13 +831,13 @@ function speakScore(){
 }
 $('voice').addEventListener('click',()=>{
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(voiceOn){voiceOn=false;try{rec&&rec.stop()}catch(e){};$('voice').textContent='Turn on voice scoring';$('voice').classList.add('sec');return}
+  if(voiceOn){voiceOn=false;try{rec&&rec.stop()}catch(e){};$('voice').textContent='Voice: off';$('voice').classList.remove('on');return}
   if(!SR){game.why='Voice scoring isn’t supported in this browser. Use Chrome.';renderScore();return}
   rec=new SR();rec.lang='en-GB';rec.continuous=true;rec.interimResults=false;
   rec.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)heard(e.results[i][0].transcript)};
-  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){voiceOn=false;$('voice').textContent='Turn on voice scoring';$('voice').classList.add('sec');game.why='Microphone blocked. Allow microphone access for this page in Chrome.';renderScore()}};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){voiceOn=false;$('voice').textContent='Voice: off';$('voice').classList.remove('on');game.why='Microphone blocked. Allow microphone access for this page in Chrome.';renderScore()}};
   rec.onend=()=>{if(voiceOn)try{rec.start()}catch(e){}}; // Chrome stops listening after a pause: start again
-  try{rec.start();voiceOn=true;$('voice').textContent='Voice scoring on — say “point left” / “point right”';$('voice').classList.remove('sec');
+  try{rec.start();voiceOn=true;$('voice').textContent='Voice: on';$('voice').classList.add('on');
     game.why='Listening. Say “point left”, “point right”, “undo” or “score”.';renderScore()}catch(e){}
 });
 
