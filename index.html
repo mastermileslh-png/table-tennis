@@ -106,7 +106,7 @@ summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:p
 
 <h3>Camera and ball</h3>
 <div class="bar" style="margin:0">
-<button class="sec" id="flip">Switch to front camera</button>
+<button class="sec" id="flip">Switch to back camera</button>
 </div>
 <div class="bar" style="margin:0">
 <button class="sec on" data-ball="white">White ball</button>
@@ -205,7 +205,7 @@ function stopCam(){
   stream=null;live=false;$('cam').textContent='Start camera';$('go').textContent='Start';$('go').classList.remove('sec');
   try{wake&&wake.release()}catch(e){}wake=null;
 }
-let facing='environment'; // back camera first; "Switch camera" flips to the front one and back
+let facing='user'; // front camera first; "Switch camera" flips to the back one and back
 async function startCam(){
   if(stream)stream.getTracks().forEach(t=>t.stop());
   try{
